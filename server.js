@@ -43,7 +43,7 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server, maxPayload: 1024 });
 
 // client চায়:
-//   create {players, income} | join {code} | rejoin {code, token} | leave | start
+//   create {players, income, cost} | join {code} | rejoin {code, token} | leave | start
 //   buy | army {type, b} | order {b, order, target}
 wss.on('connection', (ws) => {
   let room = null;
@@ -66,7 +66,7 @@ wss.on('connection', (ws) => {
 
     if (msg?.t === 'create') {
       leave(true);
-      const made = rooms.create(msg.players, msg.income);
+      const made = rooms.create(msg.players, msg.income, msg.cost);
       if (!made) return fail('busy');
       room = made;
       room.join(conn);
