@@ -2,7 +2,9 @@
 module.exports = {
   START_GOLD: 200,
   START_MINERS: 2,
-  MINER_COST: 100,
+  MINER_COST: 100,     // room বানানোর সময় বদলানো যায়
+  COST_MIN: 10,
+  COST_MAX: 500,
   MINER_MAX: 8,
   MINER_LIFE: 40,
   MINER_INCOME: 12,    // room বানানোর সময় বদলানো যায়
@@ -13,10 +15,10 @@ module.exports = {
   BATTALION_SLOTS: 20,
   // ক্রম: সৈনিক, তীরন্দাজ, অশ্বারোহী, যুদ্ধহাতি
   UNITS: [
-    { cost: 60, size: 1, life: 100, speed: 40, range: 20, hit: 10, every: 10, beats: 2 },
-    { cost: 60, size: 1, life: 50, speed: 40, range: 180, hit: 12, every: 15, beats: 3 },
-    { cost: 120, size: 2, life: 220, speed: 70, range: 25, hit: 16, every: 10, beats: 1 },
-    { cost: 240, size: 4, life: 800, speed: 28, range: 30, hit: 30, every: 20, beats: 0, statue: 2 },
+    { cost: 50, size: 1, life: 100, speed: 40, range: 20, hit: 10, every: 10, beats: 2 },
+    { cost: 50, size: 1, life: 50, speed: 40, range: 180, hit: 12, every: 15, beats: 3 },
+    { cost: 100, size: 2, life: 220, speed: 70, range: 25, hit: 16, every: 10, beats: 1 },
+    { cost: 200, size: 4, life: 800, speed: 28, range: 30, hit: 30, every: 20, beats: 0, statue: 2 },
   ],
 
   BONUS: 1.5,

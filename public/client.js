@@ -381,7 +381,7 @@ function showState() {
   // নতুন ম্যাচ শুধু host: খেলা শেষে, বা একা খেললে যেকোনো সময়
   const alone = !!room && room.seats.filter(Boolean).length === 1;
   restartBtn.hidden = !room || room.host !== ME || !(alone || (!!next && next.w !== -1));
-  buyBtn.disabled = !online || !next || next.g < rules.cost || count >= rules.max;
+  buyBtn.disabled = !online || !next || next.g < room.cost || count >= rules.max;
 
   const used = [0, 0, 0];
   for (const [, , type, , , b] of next?.u[ME] ?? []) used[b] += rules.units[type].size;
@@ -439,7 +439,9 @@ function showScreen() {
 
 function showLobby() {
   $('code').textContent = room.code;
-  $('lobbyIncome').textContent = `মজুরের আয়: প্রতি ৫ সেকেন্ডে ${bn(room.income)} সোনা`;
+  $('lobbyIncome').textContent = `মজুরের আয়: প্রতি ৫ সেকেন্ডে ${bn(room.income)} সোনা, দাম ${bn(room.cost)}`;
+  $('buyBtn').textContent = `মজুর কেনো (${bn(room.cost)})`;
+  $('ruleCost').textContent = bn(room.cost);
   $('ruleIncome').textContent = bn(room.income);
   $('seats').replaceChildren(...room.seats.map((state, i) => {
     const li = document.createElement('li');
@@ -453,6 +455,7 @@ function showLobby() {
 
 function reset() {
   $('ruleIncome').textContent = bn(12);
+  $('ruleCost').textContent = bn(100);
   room = map = prev = next = null;
   ME = 0;
   coins.length = 0;
@@ -593,8 +596,10 @@ for (const btn of sizeBtns) {
 }
 $('createBtn').addEventListener('click', () => {
   const income = Number($('incomeInput').value);
-  if (Number.isInteger(income) && income >= 1 && income <= 100) send({ t: 'create', players, income });
-  else $('notice').textContent = 'মজুরের আয় ১ থেকে ১০০-র মধ্যে লিখুন।';
+  const cost = Number($('costInput').value);
+  if (!Number.isInteger(income) || income < 1 || income > 100) $('notice').textContent = 'মজুরের আয় ১ থেকে ১০০-র মধ্যে লিখুন।';
+  else if (!Number.isInteger(cost) || cost < 10 || cost > 500) $('notice').textContent = 'মজুরের দাম ১০ থেকে ৫০০-র মধ্যে লিখুন।';
+  else send({ t: 'create', players, income, cost });
 });
 $('joinForm').addEventListener('submit', (e) => {
   e.preventDefault();

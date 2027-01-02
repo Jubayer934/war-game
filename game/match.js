@@ -57,9 +57,10 @@ function post(base, b, slots) {
 }
 
 class Match {
-  constructor(map, income = R.MINER_INCOME) {
+  constructor(map, income = R.MINER_INCOME, cost = R.MINER_COST) {
     this.map = map;
     this.income = income;   // প্রতি মজুর প্রতি ৫ সেকেন্ডে
+    this.minerCost = cost;  // নতুন মজুরের দাম
     this.tick = 0;
     this.nextId = 0;
     this.winner = -1;   // -1 চলছে, -2 ড্র, নাহলে জয়ীর নম্বর
@@ -79,8 +80,8 @@ class Match {
   // কিনতে পারলে true
   buyMiner(id) {
     const p = this.players[id];
-    if (!p || p.life <= 0 || this.winner !== -1 || p.gold < R.MINER_COST || p.miners.length >= R.MINER_MAX) return false;
-    p.gold -= R.MINER_COST;
+    if (!p || p.life <= 0 || this.winner !== -1 || p.gold < this.minerCost || p.miners.length >= R.MINER_MAX) return false;
+    p.gold -= this.minerCost;
     this.addMiner(p);
     return true;
   }

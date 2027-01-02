@@ -12,16 +12,17 @@ const EMPTY_MS = 5 * 60 * 1000;  // কেউ না থাকলে এতক�
 const HOLD_MS = 3 * 60 * 1000;   // খেলার বাইরে offline হলে জায়গা এতক্ষণ রাখা থাকে
 
 const RULES = {
-  cost: R.MINER_COST, max: R.MINER_MAX, sendMs: R.TICK_MS * R.SEND_EVERY,
+  max: R.MINER_MAX, sendMs: R.TICK_MS * R.SEND_EVERY,
   units: R.UNITS, slots: R.BATTALION_SLOTS, bonus: R.BONUS, tickMs: R.TICK_MS,
 };
 
 const rooms = new Map();
 
 class Room {
-  constructor(code, size, income) {
+  constructor(code, size, income, cost) {
     this.code = code;
     this.income = income;
+    this.cost = cost;
     this.seats = Array(size).fill(null); // { token, conn, goneAt }
     this.match = null;
     this.bots = new Map();               // ঘাঁটির নম্বর -> Bot
@@ -51,7 +52,7 @@ class Room {
   // সবাইকে room-এর অবস্থা জানানো
   tell() {
     this.seats.forEach((s, id) => s?.conn?.send({
-      t: 'room', code: this.code, income: this.income, you: id, host: this.host, token: s.token,
+      t: 'room', code: this.code, income: this.income, cost: this.cost, you: id, host: this.host, token: s.token,
       // 0 খালি, 1 online, 2 offline
       seats: this.seats.map((x) => (!x ? 0 : x.conn ? 1 : 2)),
       started: !!this.match && !s.fresh,
@@ -133,7 +134,7 @@ class Room {
     this.prune();
     clearInterval(this.timer);
     for (const s of this.seats) if (s) s.fresh = false;
-    this.match = new Match(maps[this.seats.length], this.income);
+    this.match = new Match(maps[this.seats.length], this.income, this.cost);
     this.bots.clear();
     this.syncBots();
     this.tell();
@@ -182,14 +183,16 @@ class Room {
   }
 }
 
-function create(size, income) {
+function create(size, income, cost) {
   if (![2, 3, 4].includes(size) || rooms.size >= MAX_ROOMS) return null;
   let code;
   do {
     code = Array.from({ length: 4 }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join('');
   } while (rooms.has(code));
-  const ok = Number.isInteger(income) && income >= R.INCOME_MIN && income <= R.INCOME_MAX;
-  const room = new Room(code, size, ok ? income : R.MINER_INCOME);
+  const pick = (v, min, max, usual) => (Number.isInteger(v) && v >= min && v <= max ? v : usual);
+  const room = new Room(code, size,
+    pick(income, R.INCOME_MIN, R.INCOME_MAX, R.MINER_INCOME),
+    pick(cost, R.COST_MIN, R.COST_MAX, R.MINER_COST));
   rooms.set(code, room);
   return room;
 }

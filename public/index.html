@@ -24,8 +24,11 @@
           <button type="button" data-players="3" aria-pressed="false">৩ জন</button>
           <button type="button" data-players="4" aria-pressed="true">৪ জন</button>
         </div>
-        <label class="income">মজুরের আয় (প্রতি ৫ সেকেন্ডে)
+        <label class="income">মজুরের আয়, প্রতি ৫ সেকেন্ডে (১ থেকে ১০০)
           <input id="incomeInput" type="number" min="1" max="100" step="1" value="12" inputmode="numeric">
+        </label>
+        <label class="income">মজুরের দাম (১০ থেকে ৫০০)
+          <input id="costInput" type="number" min="10" max="500" step="1" value="100" inputmode="numeric">
         </label>
         <button id="createBtn" type="button">room বানাও</button>
         <h2>বন্ধুর room-এ যোগ দাও</h2>
@@ -62,10 +65,10 @@
       <button type="button" data-order="2" data-target="0" aria-pressed="true">পিছু হটা</button>
     </div>
     <div id="army" class="row" aria-label="সৈন্য কেনো">
-      <button type="button" data-type="0" disabled>সৈনিক<small>৬০</small></button>
-      <button type="button" data-type="1" disabled>তীরন্দাজ<small>৬০</small></button>
-      <button type="button" data-type="2" disabled>অশ্বারোহী<small>১২০</small></button>
-      <button type="button" data-type="3" disabled>যুদ্ধহাতি<small>২৪০</small></button>
+      <button type="button" data-type="0" disabled>সৈনিক<small>৫০</small></button>
+      <button type="button" data-type="1" disabled>তীরন্দাজ<small>৫০</small></button>
+      <button type="button" data-type="2" disabled>অশ্বারোহী<small>১০০</small></button>
+      <button type="button" data-type="3" disabled>যুদ্ধহাতি<small>২০০</small></button>
     </div>
     <span class="stat" title="সোনা"><img src="svg/gold.svg" alt="সোনা"><b id="gold">০</b></span>
     <span class="stat">মজুর <b id="miners">০</b></span>
@@ -101,7 +104,7 @@
       <ul>
         <li>শুরুতে ২০০ সোনা আর ২ জন মজুর।</li>
         <li>প্রতি মজুর প্রতি ৫ সেকেন্ডে <span id="ruleIncome">১২</span> সোনা আনে (room বানানোর সময় বদলানো যায়)।</li>
-        <li>নতুন মজুর ১০০ সোনা, সর্বোচ্চ ৮ জন। মজুরের life ৪০।</li>
+        <li>নতুন মজুর <span id="ruleCost">১০০</span> সোনা (room বানানোর সময় বদলানো যায়), সর্বোচ্চ ৮ জন। মজুরের life ৪০।</li>
         <li>আক্রান্ত মজুর দৌড়ে মূর্তির পেছনে যায়, সেখানে তাকে মারা যায় না। ৫ সেকেন্ড আশেপাশে শত্রু না থাকলে কাজে ফেরে।</li>
       </ul>
 
