@@ -1,0 +1,105 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; background: #1d2418; color: #f3ead2; font-family: system-ui, sans-serif; }
+body { display: flex; flex-direction: column; height: 100dvh; }
+header {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  padding: 6px 12px;
+  padding-top: max(6px, env(safe-area-inset-top));
+  background: #2c3524;
+}
+.title { font-weight: 700; }
+#status { flex: 1; font-size: 14px; opacity: .85; }
+button {
+  min-height: 44px; padding: 0 16px;
+  font: inherit; color: inherit;
+  background: #55643f; border: 2px solid #1a1f14; border-radius: 10px;
+  touch-action: manipulation;
+}
+button[aria-pressed="true"] { background: #8a6f2a; }
+#players { display: flex; gap: 6px; }
+#stage { flex: 1; min-height: 0; position: relative; }
+#field { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+footer {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px;
+  padding: 6px 12px;
+  padding-bottom: max(6px, env(safe-area-inset-bottom));
+  background: #2c3524;
+}
+.stat { display: flex; align-items: center; gap: 6px; }
+.stat img { width: 28px; height: 28px; }
+.stat b { min-width: 2.5em; font-size: 18px; }
+button:disabled { opacity: .45; }
+
+.row { display: flex; gap: 6px; width: 100%; max-width: 480px; justify-content: center; }
+.row button { flex: 1; padding: 2px 4px; font-size: 14px; line-height: 1.2; }
+.row small { display: block; color: #ffd84f; }
+button[hidden] { display: none; }
+
+/* ফোন আড়াআড়ি: বামে মাঠ, ডানে button। প্রতিটা দল এক সারিতে, যাতে scroll না লাগে */
+@media (orientation: landscape) and (max-height: 500px) {
+  body { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) calc(300px + env(safe-area-inset-right)); }
+  header { grid-column: 1 / -1; padding-block: max(3px, env(safe-area-inset-top)) 3px; }
+  #stage { margin-left: env(safe-area-inset-left); }
+  footer { overflow-y: auto; align-content: flex-start; gap: 4px 6px; padding: 4px 6px; padding-right: max(6px, env(safe-area-inset-right)); }
+  footer .row { gap: 4px; }
+  footer button { font-size: 12px; padding: 0 4px; }
+  .stat img { width: 20px; height: 20px; }
+  .stat b { font-size: 16px; min-width: 2em; }
+}
+
+/* নিয়ম পেজ */
+dialog {
+  margin: auto; width: min(560px, 100vw - 16px); max-height: calc(100dvh - 16px);
+  color: inherit; background: #2c3524; border: 2px solid #1a1f14; border-radius: 12px;
+}
+dialog[open] { display: flex; flex-direction: column; }
+dialog::backdrop { background: #000a; }
+.rules-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 2px solid #1a1f14; }
+.rules-head h2 { font-size: 18px; }
+.rules-body { overflow-y: auto; padding: 8px 14px 16px; line-height: 1.6; overscroll-behavior: contain; }
+.rules-body h3 { margin: 14px 0 4px; color: #ffd84f; font-size: 17px; }
+.rules-body ul { padding-left: 20px; }
+.note { font-size: 14px; opacity: .8; }
+#unitCards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
+.card { background: #1d2418; border-radius: 8px; padding: 8px 10px; }
+.card dl { font-size: 14px; }
+.card dl div { display: flex; justify-content: space-between; gap: 8px; }
+.card p { font-size: 14px; margin-top: 4px; }
+
+/* menu আর lobby */
+#menu { position: absolute; inset: 0; overflow-y: auto; display: none; padding: 12px; }
+body.menu #menu { display: flex; }
+body.menu footer, body.menu #field, body.menu #rangeBtn { display: none; }
+body.menu #stage { grid-column: 1 / -1; }
+.panel { margin: auto; width: min(360px, 100%); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.panel[hidden] { display: none; }
+.panel > button, .panel .row { width: 100%; }
+.panel h2 { font-size: 17px; margin-top: 6px; }
+#codeInput {
+  flex: 1; min-width: 0; min-height: 44px; text-align: center; text-transform: uppercase;
+  font: inherit; font-size: 22px; letter-spacing: 4px;
+  color: inherit; background: #1d2418; border: 2px solid #55643f; border-radius: 10px;
+}
+.panel .row button { font-size: 16px; }
+#code { font-size: 40px; font-weight: 700; letter-spacing: 8px; color: #ffd84f; user-select: all; }
+#seats { list-style: none; width: 100%; }
+#seats li { padding: 6px 10px; margin-top: 4px; background: #2c3524; border-radius: 8px; border-left: 8px solid; }
+#notice { color: #ffb0a0; text-align: center; }
+
+/* button-এর icon আর সৈন্যের ছবি */
+#orders button::before, #rulesBtn::before, #exitBtn::before, #restartBtn::before, #copyBtn::before, #army button::before {
+  content: ''; display: inline-block; width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; background: center / contain no-repeat;
+}
+#army button::before { display: block; width: 30px; height: 30px; margin: 0 auto; }
+#orders button[data-order="0"]::before { background-image: url(svg/attack.svg); }
+#orders button[data-order="1"]::before { background-image: url(svg/guard.svg); }
+#orders button[data-order="2"]::before { background-image: url(svg/retreat.svg); }
+#rulesBtn::before { background-image: url(svg/rules.svg); }
+#exitBtn::before { background-image: url(svg/exit.svg); }
+#restartBtn::before { background-image: url(svg/rematch.svg); }
+#copyBtn::before { background-image: url(svg/copy_code.svg); }
+#army button[data-type="0"]::before { background-image: url(svg/soldier_idle_front_1.svg); }
+#army button[data-type="1"]::before { background-image: url(svg/archer_idle_front_1.svg); }
+#army button[data-type="2"]::before { background-image: url(svg/cavalry_idle_front_1.svg); }
+#army button[data-type="3"]::before { background-image: url(svg/elephant_idle_front_1.svg); }
+@media (orientation: landscape) and (max-height: 500px) { #army button::before { width: 20px; height: 20px; } }
