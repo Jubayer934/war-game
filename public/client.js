@@ -14,6 +14,7 @@ const TILT = 0.75;          // উপর থেকে কাত করে দে
 const HEAD_ROOM = 40;       // উপরের গাছের মাথার জায়গা
 const COLORS = ['#c8402f', '#2f6fc8', '#2f9e55', '#d9a81e'];
 const NAMES = ['লাল', 'নীল', 'সবুজ', 'হলুদ'];
+const PLACES = ['১ম', '২য়', '৩য়', '৪র্থ'];
 const SIZES = {
   statue: 130, goldmine: 90,
   miner: 62, coin: 34,
@@ -97,15 +98,31 @@ function ellipse(x, y, r) {
   ctx.ellipse(x, y * TILT, r, r * TILT, 0, 0, Math.PI * 2);
 }
 
+// SVG প্রতিবার নতুন করে আঁকলে ফোন ধীর হয়, তাই একবার pixel ছবি বানিয়ে রাখা হয়
+const bakes = new Map();
+const BAKE = Math.min(screen.width, screen.height) < 600 ? 96 : 192; // ফোনে ছোট ছবি
+function baked(img) {
+  let c = bakes.get(img);
+  if (!c) {
+    const k = BAKE / Math.max(img.naturalWidth, img.naturalHeight);
+    c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k);
+    c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    bakes.set(img, c);
+  }
+  return c;
+}
+
 // পায়ের জায়গা (x, y) ধরে ছবি বসায়
 function sprite(img, x, y, size) {
-  ctx.drawImage(img, x - size / 2, y * TILT - size * 0.85, size, size);
+  ctx.drawImage(baked(img), x - size / 2, y * TILT - size * 0.85, size, size);
 }
 
 function draw() {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = Math.min(1.5, window.devicePixelRatio || 1); // বেশি pixel আঁকলে ফোন ধীর হয়
   const pw = Math.round(w * dpr);
   const ph = Math.round(h * dpr);
   if (canvas.width !== pw || canvas.height !== ph) {
@@ -201,14 +218,26 @@ function draw() {
     ctx.fillText(label, b.statue.x, y);
   }
   if (next && (next.w !== -1 || next.h[ME] <= 0)) { // ফলাফল
-    const text = next.w === ME ? 'আপনি জিতেছেন!' : next.w === -2 ? 'ড্র' : next.h[ME] <= 0 ? 'আপনি বাদ পড়েছেন' : NAMES[next.w] + ' জিতেছে';
-    ctx.font = 'bold 90px system-ui, sans-serif';
     ctx.textBaseline = 'middle';
-    ctx.lineWidth = 12;
-    const sign = next.w === ME ? 'win' : next.w === -2 ? 'draw' : 'lose';
-    ctx.drawImage(images[sign], map.width / 2 - 80, fieldH / 2 - 220, 160, 160);
-    ctx.strokeText(text, map.width / 2, fieldH / 2);
-    ctx.fillText(text, map.width / 2, fieldH / 2);
+    if (!next.r) { // ম্যাচ চলছে, আপনি বাদ
+      ctx.font = 'bold 90px system-ui, sans-serif';
+      ctx.lineWidth = 12;
+      ctx.strokeText('আপনি বাদ পড়েছেন', map.width / 2, fieldH / 2);
+      ctx.fillText('আপনি বাদ পড়েছেন', map.width / 2, fieldH / 2);
+    } else { // ফলাফল: সবার স্থান
+      const mine = next.r.find((r) => r[0] === ME)[1];
+      const sign = next.w === ME ? 'win' : next.w === -2 && mine === 1 ? 'draw' : 'lose';
+      const size = Math.max(52, 15 / scale);
+      const top = fieldH / 2 - (next.r.length * size * 1.4) / 2;
+      ctx.drawImage(images[sign], map.width / 2 - 70, top - 170, 140, 140);
+      ctx.font = `bold ${size}px system-ui, sans-serif`;
+      ctx.lineWidth = 10;
+      next.r.forEach(([id, rank, gold], i) => {
+        const line = `${PLACES[rank - 1]}: ${NAMES[id]}${id === ME ? ' (আপনি)' : ''} · ${bn(gold)} সোনা`;
+        ctx.strokeText(line, map.width / 2, top + i * size * 1.4);
+        ctx.fillText(line, map.width / 2, top + i * size * 1.4);
+      });
+    }
   }
 }
 
@@ -305,7 +334,7 @@ function drawMiner({ img, x, y, flip, hp, alpha = 1, size = SIZES.miner }) {
   ctx.globalAlpha = alpha;
   ctx.translate(x, y * TILT);
   if (flip) ctx.scale(-1, 1);
-  ctx.drawImage(img, -size / 2, -size * (44 / 48), size, size);
+  ctx.drawImage(baked(img), -size / 2, -size * (44 / 48), size, size);
   ctx.restore();
 }
 

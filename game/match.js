@@ -56,6 +56,9 @@ function post(base, b, slots) {
   };
 }
 
+// বেঁচে থাকলে কখনো ০ পাঠানো হয় না
+const pct = (v) => Math.ceil(v * 100) / 100;
+
 class Match {
   constructor(map, income = R.MINER_INCOME, cost = R.MINER_COST) {
     this.map = map;
@@ -63,7 +66,8 @@ class Match {
     this.minerCost = cost;  // নতুন মজুরের দাম
     this.tick = 0;
     this.nextId = 0;
-    this.winner = -1;   // -1 চলছে, -2 ড্র, নাহলে জয়ীর নম্বর
+    this.winner = -1;   // -1 চলছে, -2 প্রথম স্থান ড্র, নাহলে জয়ীর নম্বর
+    this.ranks = null;  // ম্যাচ শেষে: [ঘাঁটি, স্থান, সোনা]
     this.players = map.bases.map((base) => {
       const p = { base, life: R.STATUE_LIFE, gold: R.START_GOLD, miners: [], units: [], orders: [0, 1, 2].map(() => [R.RETREAT, 0]) };
       for (let i = 0; i < R.START_MINERS; i++) this.addMiner(p);
@@ -280,7 +284,7 @@ class Match {
   // মরা সৈন্য আর ভাঙা মূর্তি সরানো, তারপর ফল ঠিক করা
   clean() {
     this.players.forEach((p, id) => {
-      if (p.life <= 0) { p.units = []; p.miners = []; }
+      if (p.life <= 0) { p.units = []; p.miners = []; p.out ??= this.tick; } // কখন বাদ পড়ল
       p.units = p.units.filter((u) => u.life > 0);
       p.miners = p.miners.filter((m) => m.life > 0);
       for (const u of p.units) { // লক্ষ্য ভেঙে গেলে ঘরে ফেরে
@@ -291,8 +295,24 @@ class Match {
       });
     });
     const left = this.players.map((p, id) => (p.life > 0 ? id : -1)).filter((id) => id >= 0);
-    if (left.length === 1) this.winner = left[0];
-    else if (!left.length || this.tick >= R.MATCH_TICKS) this.winner = -2; // ড্র
+    if (left.length <= 1 || this.tick >= R.MATCH_TICKS) this.finish();
+  }
+
+  // টিকে থাকা খেলোয়াড় আগে, তাদের মধ্যে যার সোনা বেশি। বাদ পড়াদের মধ্যে যে পরে পড়েছে সে আগে
+  finish() {
+    const key = (p) => [p.life > 0 ? Infinity : p.out, p.gold];
+    const order = (a, b) => {
+      const x = key(this.players[a]);
+      const y = key(this.players[b]);
+      return x[0] !== y[0] ? y[0] - x[0] : y[1] - x[1];
+    };
+    const ids = [...this.players.keys()].sort(order);
+    let rank = 1;
+    this.ranks = ids.map((id, i) => {
+      if (i && order(ids[i - 1], id)) rank = i + 1; // সব সমান হলে একই স্থান
+      return [id, rank, this.players[id].gold];
+    });
+    this.winner = this.ranks.filter((r) => r[1] === 1).length === 1 ? ids[0] : -2;
   }
 
   // মজুর এখন কোথায় আর কী করছে: [x, y, কাজ]
@@ -310,11 +330,12 @@ class Match {
     return {
       t: 's',
       g: this.players[id].gold,
-      m: this.players.map((p) => p.miners.map((m) => [...Match.place(m), m.id, m.life / R.MINER_LIFE])),
-      u: this.players.map((p) => p.units.map((x) => [Math.round(x.x), Math.round(x.y), x.type, x.id, x.life / R.UNITS[x.type].life, x.b, x.cd > 0 && R.UNITS[x.type].every - x.cd < 6 ? R.UNITS[x.type].every - x.cd : -1])),
-      h: this.players.map((p) => p.life / R.STATUE_LIFE),
+      m: this.players.map((p) => p.miners.map((m) => [...Match.place(m), m.id, pct(m.life / R.MINER_LIFE)])),
+      u: this.players.map((p) => p.units.map((x) => [Math.round(x.x), Math.round(x.y), x.type, x.id, pct(x.life / R.UNITS[x.type].life), x.b, x.cd > 0 && R.UNITS[x.type].every - x.cd < 6 ? R.UNITS[x.type].every - x.cd : -1])),
+      h: this.players.map((p) => pct(p.life / R.STATUE_LIFE)),
       left: Math.ceil((R.MATCH_TICKS - this.tick) * R.TICK_MS / 1000),
       w: this.winner,
+      r: this.ranks,
       o: this.players[id].orders,
       a: this.shots || [],
     };
