@@ -43,8 +43,7 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server, maxPayload: 1024 });
 
 // client চায়:
-//   create {players, name} | join {code, name} | rejoin {code, token} | leave | start
-//   name {name} | settings {minutes, slots} | lobby
+//   create {players, income} | join {code} | rejoin {code, token} | leave | start
 //   buy | army {type, b} | order {b, order, target}
 wss.on('connection', (ws) => {
   let room = null;
@@ -67,15 +66,15 @@ wss.on('connection', (ws) => {
 
     if (msg?.t === 'create') {
       leave(true);
-      const made = rooms.create(msg.players);
+      const made = rooms.create(msg.players, msg.income);
       if (!made) return fail('busy');
       room = made;
-      room.join(conn, msg.name);
+      room.join(conn);
     } else if (msg?.t === 'join') {
       leave(true);
       const found = find();
       if (!found) return fail('none');
-      if (found.join(conn, msg.name)) room = found;
+      if (found.join(conn)) room = found;
       else fail(found.playing ? 'playing' : 'full');
     } else if (msg?.t === 'rejoin') {
       const found = find();
@@ -87,12 +86,6 @@ wss.on('connection', (ws) => {
       conn.send({ t: 'left' });
     } else if (msg?.t === 'start') {
       room?.start(conn);
-    } else if (msg?.t === 'name') {
-      room?.rename(conn, msg.name);
-    } else if (msg?.t === 'settings') {
-      room?.configure(conn, msg);
-    } else if (msg?.t === 'lobby') {
-      room?.toLobby(conn);
     } else if (msg) {
       room?.act(conn, msg);
     }
