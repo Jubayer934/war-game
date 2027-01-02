@@ -1,5 +1,6 @@
 // একটা ম্যাচ: মজুর আর সোনার হিসাব (সব server-এ)
 const R = require('./rules');
+const { pathsFor } = require('./path');
 
 const CYCLE = R.GO_TICKS + R.DIG_TICKS + R.BACK_TICKS;
 const WALK = 0;   // খালি ঝুড়ি
@@ -35,8 +36,8 @@ function freeSlots(units, size) {
   return { slots: free.slice(0, size), joined: false };
 }
 
-// battalion b-এর জায়গা: মূর্তির পেছনে, বামে, মাঝে বা ডানে
-function post(base, b, slots) {
+// battalion b-এর জায়গা (বামে, মাঝে বা ডানে): মূর্তির পেছনে, আর পাহারায় মূর্তির সামনে
+function post(base, b, slots, guard = false) {
   const dx = base.mine.x - base.statue.x;
   const dy = base.mine.y - base.statue.y;
   const len = Math.hypot(dx, dy);
@@ -45,8 +46,9 @@ function post(base, b, slots) {
   let f = 0;
   let s = 0;
   for (const i of slots) {
-    f -= 95 + Math.floor(i / 5) * 26;
-    s += [-150, 0, 150][b] + ((i % 5) - 2) * 28;
+    const row = Math.floor(i / 5) * 26;
+    f += guard ? 200 - row : -95 - row;
+    s += guard ? [-105, 0, 105][b] + ((i % 5) - 2) * 20 : [-150, 0, 150][b] + ((i % 5) - 2) * 28;
   }
   f /= slots.length;
   s /= slots.length;
@@ -62,6 +64,7 @@ const pct = (v) => Math.ceil(v * 100) / 100;
 class Match {
   constructor(map, income = R.MINER_INCOME, cost = R.MINER_COST) {
     this.map = map;
+    this.paths = pathsFor(map);
     this.income = income;   // প্রতি মজুর প্রতি ৫ সেকেন্ডে
     this.minerCost = cost;  // নতুন মজুরের দাম
     this.tick = 0;
@@ -103,7 +106,7 @@ class Match {
     // ছড়ানো ঘর হলে প্রথমটায় দাঁড়ায়, নাহলে অন্যের গায়ে পড়তে পারে
     const home = post(p.base, b, joined ? slots : [slots[0]]);
     // নতুন সৈন্য মূর্তির পেছনে অপেক্ষা করে (ready = ঘরে পৌঁছানো দল)
-    p.units.push({ id: this.nextId++, type, b, slots, life: u.life, cd: 0, order: [R.RETREAT, 0], ready: true, home, goal: home, ...home });
+    p.units.push({ id: this.nextId++, type, b, slots, life: u.life, cd: 0, order: [R.RETREAT, 0], home, goal: home, ...home });
     return true;
   }
 
@@ -118,9 +121,13 @@ class Match {
     p.units.forEach((x, i) => {
       if (x.b !== b) return;
       x.order = [...p.orders[b]];
-      // পিছু হটার পথে থাকা সৈন্য ঘরে না পৌঁছানো পর্যন্ত কাউকে তাড়া করে না
-      x.ready = order === R.RETREAT && Match.dist(x, x.home) < 1;
-      if (!attack) { x.goal = x.home; return; }
+      if (order === R.RETREAT) { x.goal = x.home; return; }
+      if (order === R.GUARD) {
+        // ছড়ানো ঘর হলে প্রথমটায় দাঁড়ায়
+        const joined = x.slots[x.slots.length - 1] - x.slots[0] === x.slots.length - 1;
+        x.goal = post(p.base, b, joined ? x.slots : [x.slots[0]], true);
+        return;
+      }
       // মূর্তিকে ঘিরে দাঁড়ায়, নিজের ঘাঁটির দিকের পাশে
       const t = this.players[target].base.statue;
       const s = p.base.statue;
@@ -183,7 +190,6 @@ class Match {
         const s = R.UNITS[u.type];
         if (u.cd > 0) u.cd--;
         const [order, target] = u.order;
-        if (order === R.RETREAT && Match.dist(u, u.home) < 1) u.ready = true;
         let foe = null;
         if (order === R.GUARD) {
           // এলাকার ভেতরের শত্রু, মজুর বা পাহারার সৈন্যকে মারা শত্রু, আর গায়ের কাছে বা নিজের তীরের মধ্যে আসা শত্রু
@@ -197,15 +203,15 @@ class Match {
           // পেছনে অপেক্ষা: শুধু গায়ের কাছের শত্রু
           foe = Match.nearest(u, foes.filter((t) => Match.dist(u, t.at) <= R.TOUCH));
         }
-        // মজুর আক্রান্ত হলে ঘরের দল নিজে থেকেই তেড়ে যায়
-        if (order === R.RETREAT && u.ready) {
+        // মজুর আক্রান্ত হলে ঘরে থাকা বা ঘরে ফেরার পথের দল নিজে থেকেই তেড়ে যায়
+        if (order === R.RETREAT) {
           const raider = Match.nearest(u, foes.filter((t) => t.unit && t.unit.raid === id
             && this.tick - t.unit.minerAt <= R.SAFE_TICKS));
           if (raider) foe = raider;
         }
 
         let reach = s.range;
-        let goal = order === R.ATTACK ? u.goal : u.home;
+        let goal = order === R.RETREAT ? u.home : u.goal;
         if (foe) {
           goal = foe.at;
         } else if (order === R.ATTACK) {
@@ -225,7 +231,10 @@ class Match {
           if (foe.miner || (foe.unit && foe.unit.order[0] === R.GUARD)) { u.raid = foe.id; u.raidAt = this.tick; }
           if (foe.miner) u.minerAt = this.tick;
         } else {
-          Match.walk(u, goal, s.speed, foe ? reach - 1 : 0);
+          // রাস্তা আর সেতু ধরে: সোজা পথ খোলা না থাকলে আগে পরের মোড়ে
+          const turn = this.paths.next(u, goal, u.id);
+          if (turn) Match.walk(u, turn, s.speed);
+          else Match.walk(u, goal, s.speed, foe ? reach - 1 : 0);
         }
       }
 

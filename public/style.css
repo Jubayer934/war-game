@@ -16,18 +16,8 @@ button {
   touch-action: manipulation;
 }
 button[aria-pressed="true"] { background: #8a6f2a; }
-#players { display: flex; gap: 6px; }
 #stage { flex: 1; min-height: 0; position: relative; }
 #field { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-footer {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px;
-  padding: 6px 12px;
-  padding-bottom: max(6px, env(safe-area-inset-bottom));
-  background: #2c3524;
-}
-.stat { display: flex; align-items: center; gap: 6px; }
-.stat img { width: 28px; height: 28px; }
-.stat b { min-width: 2.5em; font-size: 18px; }
 button:disabled { opacity: .45; }
 
 .row { display: flex; gap: 6px; width: 100%; max-width: 480px; justify-content: center; }
@@ -35,17 +25,49 @@ button:disabled { opacity: .45; }
 .row small { display: block; color: #ffd84f; }
 button[hidden] { display: none; }
 
-/* ফোন আড়াআড়ি: বামে মাঠ, ডানে button। প্রতিটা দল এক সারিতে, যাতে scroll না লাগে */
-@media (orientation: landscape) and (max-height: 500px) {
-  body { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) calc(300px + env(safe-area-inset-right)); }
-  header { grid-column: 1 / -1; padding-block: max(3px, env(safe-area-inset-top)) 3px; }
-  #stage { margin-left: env(safe-area-inset-left); }
-  footer { overflow-y: auto; align-content: flex-start; gap: 4px 6px; padding: 4px 6px; padding-right: max(6px, env(safe-area-inset-right)); }
-  footer .row { gap: 4px; }
-  footer button { font-size: 12px; padding: 0 4px; }
-  .stat img { width: 20px; height: 20px; }
-  .stat b { font-size: 16px; min-width: 2em; }
+[hidden] { display: none !important; }
+
+/* খেলার button: মাঠ পুরো screen জুড়ে, button তার ওপর ভাসে */
+#hud { position: absolute; inset: 0; pointer-events: none; font-size: 13px; }
+#hud button, #hud .chip, #gameMenu { pointer-events: auto; }
+#hud button { min-width: 44px; padding: 2px 6px; line-height: 1.2; background: #55643fe6; }
+#hud button[aria-pressed="true"] { background: #8a6f2a; border-color: #ffd84f; }
+#hud small { display: block; color: #ffd84f; font-size: 12px; }
+.corner { position: absolute; top: max(4px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 4px; }
+#topLeft { left: max(4px, env(safe-area-inset-left)); }
+#topRight { right: max(4px, env(safe-area-inset-right)); }
+.chip { display: flex; align-items: center; gap: 4px; padding: 3px 6px; background: #2c3524d9; border-radius: 8px; white-space: nowrap; }
+.chip img { width: 18px; height: 18px; }
+#gameMenu {
+  position: absolute; top: 48px; right: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px;
+  min-width: 160px; text-align: center; background: #2c3524; border: 2px solid #1a1f14; border-radius: 10px; z-index: 2;
 }
+#battalions, #army { position: absolute; display: flex; flex-direction: column; gap: 4px; }
+#battalions { left: max(4px, env(safe-area-inset-left)); bottom: max(4px, env(safe-area-inset-bottom)); }
+#battalions button { width: 72px; min-height: 50px; }
+#army { right: max(4px, env(safe-area-inset-right)); bottom: max(4px, env(safe-area-inset-bottom)); }
+#army button { width: 68px; min-height: 58px; font-size: 11px; }
+#orders {
+  position: absolute; left: 50%; bottom: max(4px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; gap: 4px;
+}
+#orders button { width: 60px; min-height: 48px; font-size: 12px; }
+#orders button::before { display: block; margin: 0 auto 2px; }
+#orders button[data-order="0"] { border-width: 3px; }
+
+/* computer-এর বড় screen-এ button বড় */
+@media (min-width: 1000px) and (min-height: 600px) {
+  #hud { font-size: 16px; }
+  #hud small { font-size: 14px; }
+  #battalions button { width: 100px; min-height: 62px; }
+  #army button { width: 96px; min-height: 76px; font-size: 14px; }
+  #orders button { width: 92px; min-height: 62px; font-size: 15px; }
+}
+
+/* ফোন খাড়া ধরলে */
+#rotate { display: none; position: fixed; inset: 0; z-index: 5; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #1d2418; font-size: 24px; }
+#rotate span { font-size: 64px; }
+@media (orientation: portrait) and (pointer: coarse) { body:not(.menu) #rotate { display: flex; } }
 
 /* নিয়ম পেজ */
 dialog {
@@ -69,8 +91,8 @@ dialog::backdrop { background: #000a; }
 /* menu আর lobby */
 #menu { position: absolute; inset: 0; overflow-y: auto; display: none; padding: 12px; }
 body.menu #menu { display: flex; }
-body.menu footer, body.menu #field, body.menu #rangeBtn { display: none; }
-body.menu #stage { grid-column: 1 / -1; }
+body.menu #hud, body.menu #field { display: none; }
+body:not(.menu) header { display: none; }
 .panel { margin: auto; width: min(360px, 100%); display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .panel[hidden] { display: none; }
 .panel > button, .panel .row { width: 100%; }
@@ -88,20 +110,20 @@ body.menu #stage { grid-column: 1 / -1; }
 
 /* মজুরের আয় বসানোর ঘর */
 .income { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; font-size: 15px; }
-.income input {
+.income input, .income select {
   width: 80px; min-height: 44px; text-align: center; font: inherit; font-size: 18px;
   color: inherit; background: #1d2418; border: 2px solid #55643f; border-radius: 10px;
 }
 
 /* button-এর icon আর সৈন্যের ছবি */
-#orders button::before, #rulesBtn::before, #exitBtn::before, #restartBtn::before, #copyBtn::before, #army button::before {
+#orders button::before, #rulesBtn::before, #hudRules::before, #exitBtn::before, #restartBtn::before, #copyBtn::before, #army button::before {
   content: ''; display: inline-block; width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; background: center / contain no-repeat;
 }
-#army button::before { display: block; width: 30px; height: 30px; margin: 0 auto; }
+#army button::before { display: block; width: 26px; height: 26px; margin: 0 auto; }
 #orders button[data-order="0"]::before { background-image: url(svg/attack.svg); }
 #orders button[data-order="1"]::before { background-image: url(svg/guard.svg); }
 #orders button[data-order="2"]::before { background-image: url(svg/retreat.svg); }
-#rulesBtn::before { background-image: url(svg/rules.svg); }
+#rulesBtn::before, #hudRules::before { background-image: url(svg/rules.svg); }
 #exitBtn::before { background-image: url(svg/exit.svg); }
 #restartBtn::before { background-image: url(svg/rematch.svg); }
 #copyBtn::before { background-image: url(svg/copy_code.svg); }
@@ -109,4 +131,27 @@ body.menu #stage { grid-column: 1 / -1; }
 #army button[data-type="1"]::before { background-image: url(svg/archer_idle_front_1.svg); }
 #army button[data-type="2"]::before { background-image: url(svg/cavalry_idle_front_1.svg); }
 #army button[data-type="3"]::before { background-image: url(svg/elephant_idle_front_1.svg); }
-@media (orientation: landscape) and (max-height: 500px) { #army button::before { width: 20px; height: 20px; } }
+#hud #orders button::before { display: block; margin: 0 auto 2px; }
+
+/* zoom, টানা আর ছোট map: ছোঁয়া browser-এর কাছে না গিয়ে খেলায় আসে */
+#field { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#mini {
+  position: absolute; top: calc(max(4px, env(safe-area-inset-top)) + 50px); right: calc(max(4px, env(safe-area-inset-right)) + 74px);
+  width: 130px; pointer-events: auto; touch-action: none; border: 2px solid #1a1f14; border-radius: 6px;
+}
+#gameMenu { max-height: calc(100dvh - 60px); overflow-y: auto; }
+#soundBtn::before { content: ''; display: inline-block; width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; background: url(svg/sound_on.svg) center / contain no-repeat; }
+#soundBtn.off::before { background-image: url(svg/sound_off.svg); }
+@media (min-width: 1000px) and (min-height: 600px) { #mini { width: 220px; right: 110px; } }
+
+/* সরু ফোনে হুকুমের button নিচের দল আর সৈন্যের button ঢেকে দিত, তাই উপরে */
+@media (max-width: 520px) {
+  #orders { top: calc(60px + env(safe-area-inset-top, 0px)); bottom: auto; }
+}
+@media (max-width: 520px) { #mini { top: calc(118px + env(safe-area-inset-top, 0px)); } }
+/* খুব সরু ফোনে "মজুর কেনো" আর ঘড়ি যেন একে অন্যের ওপর না পড়ে */
+@media (max-width: 360px) {
+  #topLeft { flex-wrap: wrap; max-width: 140px; }
+  #orders { top: calc(110px + env(safe-area-inset-top, 0px)); }
+  #mini { top: calc(168px + env(safe-area-inset-top, 0px)); }
+}

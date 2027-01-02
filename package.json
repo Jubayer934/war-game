@@ -1,6 +1,6 @@
 {
   "name": "war-game",
-  "version": "1.6.1",
+  "version": "2.1.0",
   "private": true,
   "main": "server.js",
   "scripts": { "start": "node server.js" },

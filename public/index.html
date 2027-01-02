@@ -12,7 +12,6 @@
     <span class="title">war-game</span>
     <span id="status">যুক্ত হচ্ছে…</span>
     <button id="rulesBtn" type="button">নিয়ম</button>
-    <button id="rangeBtn" type="button" aria-pressed="false">দূরত্ব দেখাও</button>
   </header>
   <main id="stage">
     <canvas id="field"></canvas>
@@ -24,11 +23,29 @@
           <button type="button" data-players="3" aria-pressed="false">৩ জন</button>
           <button type="button" data-players="4" aria-pressed="true">৪ জন</button>
         </div>
-        <label class="income">মজুরের আয়, প্রতি ৫ সেকেন্ডে (১ থেকে ১০০)
-          <input id="incomeInput" type="number" min="1" max="100" step="1" value="12" inputmode="numeric">
+        <label class="income">মজুরের আয়, প্রতি ৫ সেকেন্ডে
+          <select id="incomeInput">
+            <option value="10" selected>১০</option>
+            <option value="15">১৫</option>
+            <option value="20">২০</option>
+            <option value="25">২৫</option>
+            <option value="30">৩০</option>
+            <option value="35">৩৫</option>
+            <option value="40">৪০</option>
+            <option value="45">৪৫</option>
+            <option value="50">৫০</option>
+          </select>
         </label>
-        <label class="income">মজুরের দাম (১০ থেকে ৫০০)
-          <input id="costInput" type="number" min="10" max="500" step="1" value="100" inputmode="numeric">
+        <label class="income">মজুরের দাম
+          <select id="costInput">
+            <option value="200" selected>২০০</option>
+            <option value="250">২৫০</option>
+            <option value="300">৩০০</option>
+            <option value="350">৩৫০</option>
+            <option value="400">৪০০</option>
+            <option value="450">৪৫০</option>
+            <option value="500">৫০০</option>
+          </select>
         </label>
         <button id="createBtn" type="button">room বানাও</button>
         <h2>বন্ধুর room-এ যোগ দাও</h2>
@@ -50,32 +67,46 @@
         <button id="lobbyExit" type="button">বের হও</button>
       </div>
     </div>
+    <div id="hud">
+      <div class="corner" id="topLeft">
+        <span class="chip" title="সোনা"><img src="svg/gold.svg" alt="সোনা"><b id="gold">০</b></span>
+        <span class="chip">মজুর <b id="miners">০</b></span>
+        <button id="buyBtn" type="button" disabled>মজুর কেনো<small id="costLabel">২০০</small></button>
+      </div>
+      <div class="corner" id="topRight">
+        <span class="chip"><img src="svg/timer.svg" alt="সময়"><b id="clock"></b></span>
+        <button id="hudRules" type="button">নিয়ম</button>
+        <button id="menuBtn" type="button" aria-expanded="false" aria-label="menu">☰</button>
+        <div id="gameMenu" hidden>
+          <span id="roomCode" class="note"></span>
+          <button id="rangeBtn" type="button" aria-pressed="false">দূরত্ব দেখাও</button>
+          <button id="soundBtn" type="button">শব্দ চালু</button>
+          <button id="restartBtn" type="button">আবার খেলো</button>
+          <button id="exitBtn" type="button">বের হও</button>
+        </div>
+      </div>
+      <canvas id="mini" width="150" height="85" aria-label="ছোট map" hidden></canvas>
+      <div id="battalions" aria-label="কোন দল">
+        <button type="button" data-b="0" aria-pressed="false"></button>
+        <button type="button" data-b="1" aria-pressed="false"></button>
+        <button type="button" data-b="2" aria-pressed="false"></button>
+      </div>
+      <div id="army" aria-label="সৈন্য কেনো">
+        <button type="button" data-type="0" disabled>সৈনিক<small>৫০</small></button>
+        <button type="button" data-type="1" disabled>তীরন্দাজ<small>৫০</small></button>
+        <button type="button" data-type="2" disabled>অশ্বারোহী<small>১০০</small></button>
+        <button type="button" data-type="3" disabled>যুদ্ধহাতি<small>২০০</small></button>
+      </div>
+      <div id="orders" aria-label="বাছাই করা দলের হুকুম" hidden>
+        <button type="button" data-order="0" data-target="1" aria-pressed="false">আক্রমণ<small></small></button>
+        <button type="button" data-order="0" data-target="2" aria-pressed="false">আক্রমণ<small></small></button>
+        <button type="button" data-order="0" data-target="3" aria-pressed="false">আক্রমণ<small></small></button>
+        <button type="button" data-order="1" data-target="0" aria-pressed="false">পাহারা</button>
+        <button type="button" data-order="2" data-target="0" aria-pressed="false">পিছু হটা</button>
+      </div>
+    </div>
   </main>
-  <footer>
-    <div id="battalions" class="row" aria-label="কোন battalion">
-      <button type="button" data-b="0" aria-pressed="true"></button>
-      <button type="button" data-b="1" aria-pressed="false"></button>
-      <button type="button" data-b="2" aria-pressed="false"></button>
-    </div>
-    <div id="orders" class="row" aria-label="বাছাই করা দলের হুকুম">
-      <button type="button" data-order="0" data-target="1" aria-pressed="false">আক্রমণ<small></small></button>
-      <button type="button" data-order="0" data-target="2" aria-pressed="false">আক্রমণ<small></small></button>
-      <button type="button" data-order="0" data-target="3" aria-pressed="false">আক্রমণ<small></small></button>
-      <button type="button" data-order="1" data-target="0" aria-pressed="false">পাহারা</button>
-      <button type="button" data-order="2" data-target="0" aria-pressed="true">পিছু হটা</button>
-    </div>
-    <div id="army" class="row" aria-label="সৈন্য কেনো">
-      <button type="button" data-type="0" disabled>সৈনিক<small>৫০</small></button>
-      <button type="button" data-type="1" disabled>তীরন্দাজ<small>৫০</small></button>
-      <button type="button" data-type="2" disabled>অশ্বারোহী<small>১০০</small></button>
-      <button type="button" data-type="3" disabled>যুদ্ধহাতি<small>২০০</small></button>
-    </div>
-    <span class="stat" title="সোনা"><img src="svg/gold.svg" alt="সোনা"><b id="gold">০</b></span>
-    <span class="stat">মজুর <b id="miners">০</b></span>
-    <button id="buyBtn" type="button" disabled>মজুর কেনো (১০০)</button>
-    <button id="restartBtn" type="button">আবার খেলো</button>
-    <button id="exitBtn" type="button">বের হও</button>
-  </footer>
+  <div id="rotate" role="status"><span aria-hidden="true">⟳</span>ফোন ঘোরান</div>
   <dialog id="rulesBox" aria-labelledby="rulesTitle">
     <div class="rules-head">
       <h2 id="rulesTitle">খেলার নিয়ম</h2>
@@ -96,29 +127,33 @@
       <h3>তিন হুকুম</h3>
       <ul>
         <li><b>আক্রমণ:</b> বেছে নেওয়া ঘাঁটিতে যায়। পথে কাছের শত্রু সৈন্য বা মজুরকে আগে মারে, কেউ না থাকলে মূর্তি।</li>
-        <li><b>পাহারা:</b> নিজের মূর্তির চারপাশে লড়ে। মজুর বা পাহারার সৈন্যকে কেউ মারলে দূরে গিয়েও তাকে ধরে। গায়ের কাছে আসা শত্রুকেও মারে।</li>
-        <li><b>পিছু হটা:</b> মূর্তির পেছনে ফিরে অপেক্ষা করে।</li>
+        <li><b>পাহারা:</b> মূর্তির সামনে গিয়ে দাঁড়ায় আর চারপাশে লড়ে। মজুর বা পাহারার সৈন্যকে কেউ মারলে দূরে গিয়েও তাকে ধরে। গায়ের কাছে আসা শত্রুকেও মারে।</li>
+        <li><b>পিছু হটা:</b> মূর্তির পেছনে ফিরে অপেক্ষা করে। মজুর আক্রান্ত হলে পথ থেকেও ঘুরে রক্ষা করতে যায়।</li>
+        <li>সৈন্য রাস্তা আর ঘাঁটির খোলা জায়গা ধরে চলে। পানি পার হয় শুধু সেতু দিয়ে, বনে ঢোকে না।</li>
+        <li>হুকুম দিতে আগে দল বাছো। আক্রমণে রঙের button চাপো, বা মাঠে শত্রুর ঘাঁটিতে ছোঁও।</li>
+        <li>দুই আঙুলে zoom (computer-এ mouse-এর চাকা), টেনে মাঠ সরাও, পরপর দুই ছোঁয়ায় পুরো মাঠ। zoom করলে ছোট map আসে, তোমার ঘাঁটিতে হামলা হলে সেটা লাল হয়ে জ্বলে।</li>
         <li>৩টা দল, প্রতিটায় ২০টা জায়গা। প্রতিটাকে আলাদা হুকুম। নতুন সৈন্য মূর্তির পেছনে অপেক্ষা করে। মজুর আক্রান্ত হলে ঘরের দল নিজেই আসে।</li>
       </ul>
 
       <h3>মজুর আর সোনা</h3>
       <ul>
         <li>শুরুতে ২০০ সোনা আর ২ জন মজুর।</li>
-        <li>প্রতি মজুর প্রতি ৫ সেকেন্ডে <span id="ruleIncome">১২</span> সোনা আনে (room বানানোর সময় বদলানো যায়)।</li>
-        <li>নতুন মজুর <span id="ruleCost">১০০</span> সোনা (room বানানোর সময় বদলানো যায়), সর্বোচ্চ ৮ জন। মজুরের life ৪০।</li>
+        <li>প্রতি মজুর প্রতি ৫ সেকেন্ডে <span id="ruleIncome">১০</span> সোনা আনে (room বানানোর সময় বদলানো যায়)।</li>
+        <li>নতুন মজুর <span id="ruleCost">২০০</span> সোনা (room বানানোর সময় বদলানো যায়), সর্বোচ্চ ৮ জন। মজুরের life ৪০।</li>
         <li>আক্রান্ত মজুর দৌড়ে মূর্তির পেছনে যায়, সেখানে তাকে মারা যায় না। ৫ সেকেন্ড আশেপাশে শত্রু না থাকলে কাজে ফেরে।</li>
       </ul>
 
       <h3>মূর্তি</h3>
       <ul>
         <li>life ৫০০০।</li>
-        <li>প্রতি সেকেন্ডে একজন শত্রুকে তীর মেরে ২৫ আঘাত করে, ৩৪০ দূর পর্যন্ত।</li>
+        <li>প্রতি সেকেন্ডে একজন শত্রুকে তীর মেরে ৪০ আঘাত করে, ৩৪০ দূর পর্যন্ত।</li>
       </ul>
 
       <h3>সৈন্য</h3>
       <div id="unitCards"></div>
     </div>
   </dialog>
+  <script src="sound.js"></script>
   <script src="client.js"></script>
 </body>
 </html>

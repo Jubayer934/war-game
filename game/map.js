@@ -1,9 +1,46 @@
 // মাঠের মাপ আর জায়গা। সব হিসাব server-এ থাকে।
-const EDGE = 300;        // কিনারা থেকে ঘাঁটি
+// সব map একই মাপের। কাত করে দেখার পরে (x ০.৭৫) screen-এ ১৬:৯ হয়
+const WIDTH = 1866;
+const HEIGHT = 1400;
+const CX = WIDTH / 2;
+const CY = HEIGHT / 2;
 const MINE_DIST = 150;   // মূর্তি থেকে খনি (মাঠের মাঝের দিকে)
+const ROAD_HALF = 40;    // রাস্তার অর্ধেক চওড়া
+
+// (x, y) থেকে a-b রেখার দূরত্ব
+function toSegment(x, y, [ax, ay, bx, by]) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const k = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(x - ax - dx * k, y - ay - dy * k);
+}
+
+// বন, পাথর আর ঘাস: রাস্তা, পানি আর ঘাঁটি বাদ দিয়ে। প্রতিবার একই জায়গায় বসে
+function scatter(bases, roads, moat, taken, middle) {
+  let seed = 7;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const list = [];
+  const free = (x, y, fromRoad, fromBase) => roads.every((r) => toSegment(x, y, r) > fromRoad)
+    && Math.hypot(x - CX, y - middle) > moat + 60
+    && bases.every((b) => Math.hypot(x - b.statue.x, y - b.statue.y) > fromBase
+      && Math.hypot(x - b.mine.x, y - b.mine.y) > 100)
+    && taken.every(([, tx, ty]) => Math.hypot(x - tx, y - ty) > 80);
+  for (let gy = 70; gy < HEIGHT; gy += 85) {
+    for (let gx = 50; gx < WIDTH; gx += 80) {
+      const x = Math.round(gx + (rand() - 0.5) * 36);
+      const y = Math.round(gy + (rand() - 0.5) * 36);
+      const pick = rand();
+      if (pick < 0.7 && free(x, y, 90, 290)) list.push([pick < 0.4 ? 'tree_1' : 'tree_2', x, y]);
+      else if (pick > 0.94 && free(x, y, 65, 250)) list.push([pick > 0.97 ? 'rock_1' : 'rock_2', x, y]);
+      else if (pick > 0.82 && free(x, y, 55, 180)) list.push(['grass', x, y]);
+    }
+  }
+  return list;
+}
 
 // spots: ঘাঁটিগুলোর জায়গা, center: ঘাঁটিগুলোর মাঝখান
-function makeMap(width, height, spots, center, decor) {
+function makeMap(spots, center, roads, plaza, moat, bridges) {
+  const middle = center[1]; // চত্বরের মাঝখান
   const bases = spots.map(([x, y], id) => {
     const dx = center[0] - x;
     const dy = center[1] - y;
@@ -17,72 +54,78 @@ function makeMap(width, height, spots, center, decor) {
       },
     };
   });
+
+  // তাঁবু, পতাকা আর বেড়া: ঘাঁটির বাইরের দিকে
+  const camp = [];
+  for (const { id, statue: { x, y } } of bases) {
+    const sx = Math.sign(x - CX);
+    const sy = Math.sign(y - CY) || 1;
+    const spotsAt = sx
+      ? [[sx * 235, -sy * 30], [sx * 60, sy * 250], [sx * 215, sy * 175]]
+      : [[-250, sy * 60], [250, sy * 60], [150, sy * 210]];
+    camp.push(['tent', x + spotsAt[0][0], y + spotsAt[0][1], id]);
+    camp.push(['tent', x + spotsAt[1][0], y + spotsAt[1][1], id]);
+    camp.push(['flag', x + spotsAt[2][0], y + spotsAt[2][1], id]);
+  }
+  // রাস্তার ধারে বেড়া (প্রথম চারটা বাদে বাকিগুলো মাঝের রাস্তা)
+  for (const [ax, ay, bx, by] of roads.slice(0, spots.length === 3 ? 3 : 4)) {
+    const len = Math.hypot(bx - ax, by - ay);
+    const nx = -(by - ay) / len;
+    const ny = (bx - ax) / len;
+    const inward = (CX - ax) * nx + (CY - ay) * ny > 0 ? 1 : -1;
+    for (const k of [0.33, 0.67]) {
+      camp.push(['fence',
+        Math.round(ax + (bx - ax) * k + nx * inward * 62),
+        Math.round(ay + (by - ay) * k + ny * inward * 62)]);
+    }
+  }
+
   return {
     players: spots.length,
-    width,
-    height,
+    width: WIDTH,
+    height: HEIGHT,
     statueRange: 340,
     guardRange: 250,
     bases,
-    decor: decor.map(([t, x, y]) => [t, x + EDGE - 200, y + EDGE - 200]),
+    roads,
+    roadWidth: ROAD_HALF * 2,
+    plaza: { x: CX, y: middle, r: plaza, moat, bridges },
+    decor: [...camp, ...scatter(bases, roads, moat, camp, middle)],
   };
 }
 
-// ২ জন: কোণাকুণি, দূরত্ব ১০০০ (প্রতি দিকে ৭০৭)
-const D = Math.round(1000 / Math.SQRT2);
-const size2 = D + EDGE * 2;
-const map2 = makeMap(
-  size2, size2,
-  [[EDGE, EDGE], [EDGE + D, EDGE + D]],
-  [size2 / 2, size2 / 2],
-  [
-    ['tree_1', 930, 130], ['tree_2', 1020, 210], ['tree_1', 830, 90],
-    ['tree_2', 130, 930], ['tree_1', 210, 1030], ['tree_2', 90, 820],
-    ['rock_1', 553, 553], ['rock_2', 620, 485], ['rock_2', 485, 625],
-    ['grass', 520, 220], ['grass', 220, 520], ['grass', 890, 580],
-    ['grass', 580, 890], ['grass', 760, 340], ['grass', 340, 760],
-  ],
-);
+const loop = (pts) => pts.map((p, i) => [...p, ...pts[(i + 1) % pts.length]]);
+const CROSS = [[40, CY, WIDTH - 40, CY], [CX, 40, CX, HEIGHT - 40]];
+
+// চার কোণ বর্গাকারে: পাশাপাশি দুই ঘাঁটি সবসময় ৮০০, তাই কেউ বাড়তি সুবিধা পায় না
+const L = CX - 400;
+const Rt = CX + 400;
+const T = CY - 400;
+const B = CY + 400;
+const corners = [[L, T], [Rt, T], [Rt, B], [L, B]];
+// কোণাকুণি রাস্তা: চত্বর থেকে চার ঘাঁটি, সামনের শত্রুর কাছে সোজা যাওয়ার পথ
+const DIAGONALS = corners.map(([x, y]) => [CX, CY, x, y]);
+const SQUARE = [...loop(corners), ...CROSS, ...DIAGONALS];
+const EIGHT = [0, 45, 90, 135, 180, 225, 270, 315]; // সেতু
+const map4 = makeMap(corners, [CX, CY], SQUARE, 130, 200, EIGHT);
+
+// ২ জন: কোণাকুণি দুই ঘাঁটি, রাস্তা আর সাজ ৪ জনের মতো
+const map2 = makeMap([corners[0], corners[2]], [CX, CY], SQUARE, 130, 200, EIGHT);
 
 // ৩ জন: সমবাহু ত্রিভুজ, প্রতি বাহু ৮০০
-const SIDE = 800;
-const TALL = Math.round((SIDE * Math.sqrt(3)) / 2);
-const width3 = SIDE + EDGE * 2;
-const height3 = TALL + EDGE * 2;
-const map3 = makeMap(
-  width3, height3,
-  [
-    [width3 / 2, EDGE],           // উপরে মাঝে
-    [EDGE + SIDE, EDGE + TALL],   // নিচে ডান
-    [EDGE, EDGE + TALL],          // নিচে বাম
-  ],
-  [width3 / 2, EDGE + Math.round((TALL * 2) / 3)],
-  [
-    ['tree_1', 130, 170], ['tree_2', 220, 100], ['tree_2', 90, 320],
-    ['tree_2', 1070, 170], ['tree_1', 980, 100], ['tree_1', 1110, 320],
-    ['tree_1', 520, 1040], ['tree_2', 690, 1030],
-    ['rock_1', 600, 660], ['rock_2', 545, 690], ['rock_2', 650, 625],
-    ['grass', 400, 540], ['grass', 800, 540], ['grass', 600, 890],
-    ['grass', 600, 450], ['grass', 220, 620], ['grass', 980, 620],
-  ],
-);
-
-// ৪ জন: চার কোণে, পাশাপাশি দূরত্ব ৮০০
-const size4 = 800 + EDGE * 2;
-const far = size4 - EDGE;
-const map4 = makeMap(
-  size4, size4,
-  [[EDGE, EDGE], [far, EDGE], [far, far], [EDGE, far]],
-  [size4 / 2, size4 / 2],
-  [
-    ['tree_1', 520, 70], ['tree_2', 680, 100], ['tree_1', 60, 520],
-    ['tree_2', 95, 690], ['tree_1', 1140, 500], ['tree_2', 1110, 670],
-    ['tree_1', 500, 1150], ['tree_2', 690, 1135],
-    ['rock_1', 600, 590], ['rock_2', 555, 640], ['rock_2', 650, 545],
-    ['grass', 420, 400], ['grass', 780, 420], ['grass', 400, 790],
-    ['grass', 800, 780], ['grass', 600, 260], ['grass', 600, 940],
-    ['grass', 280, 600], ['grass', 930, 600],
-  ],
-);
+const TALL = Math.round((800 * Math.sqrt(3)) / 2);
+const topY = Math.round(CY - TALL / 2);
+const tri = [
+  [CX, topY],                 // উপরে মাঝে
+  [CX + 400, topY + TALL],    // নিচে ডান
+  [CX - 400, topY + TALL],    // নিচে বাম
+];
+const triCenter = topY + Math.round((TALL * 2) / 3);
+// মাঝ থেকে তিন বাহুর দিকে তিনটা রাস্তা
+const spokes = [90, 210, 330].map((deg) => {
+  const a = (deg * Math.PI) / 180;
+  return [CX, triCenter, Math.round(CX + Math.cos(a) * 231), Math.round(triCenter + Math.sin(a) * 231)];
+});
+const map3 = makeMap(tri, [CX, triCenter], [...loop(tri), ...spokes], 90, 145, [90, 210, 330]);
 
 module.exports = { maps: { 2: map2, 3: map3, 4: map4 } };

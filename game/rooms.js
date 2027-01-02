@@ -117,6 +117,8 @@ class Room {
     if (id < 0) return;
     if (leave) this.seats[id] = null;
     else Object.assign(this.seats[id], { conn: null, goneAt: Date.now() });
+    // সবাই নিজে বের হলে কেউ ফিরবে না, তাই room সাথে সাথে মোছা (নাহলে ৫০টা room-এর সীমা ভরে যায়)
+    if (this.seats.every((s) => !s)) return this.close();
     this.syncBots();
     this.tell();
     if (!this.humans()) {
@@ -189,10 +191,10 @@ function create(size, income, cost) {
   do {
     code = Array.from({ length: 4 }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join('');
   } while (rooms.has(code));
-  const pick = (v, min, max, usual) => (Number.isInteger(v) && v >= min && v <= max ? v : usual);
+  const pick = (v, list, usual) => (list.includes(v) ? v : usual);
   const room = new Room(code, size,
-    pick(income, R.INCOME_MIN, R.INCOME_MAX, R.MINER_INCOME),
-    pick(cost, R.COST_MIN, R.COST_MAX, R.MINER_COST));
+    pick(income, R.INCOMES, R.MINER_INCOME),
+    pick(cost, R.COSTS, R.MINER_COST));
   rooms.set(code, room);
   return room;
 }

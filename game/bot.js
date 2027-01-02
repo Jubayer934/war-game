@@ -27,8 +27,9 @@ class Bot {
     const threat = this.threat();
     const danger = threat > 0;
     this.shop(danger);
+    this.checkWave();               // নিয়ম ৭: ঘাঁটিতে শত্রু থাকলেও দেখতে হবে
     if (danger) this.defend(threat);      // নিয়ম ১
-    else this.attack();             // নিয়ম ৩, ৫, ৬, ৭
+    else this.attack();             // নিয়ম ৩, ৫, ৬
   }
 
   enemies() {
@@ -109,16 +110,18 @@ class Bot {
     for (const b of [1, 2]) this.order(b, R.GUARD);
   }
 
+  // নিয়ম ৭: আক্রমণের দুই-তৃতীয়াংশ মরলে ফেরা (লক্ষ্য ভাঙলেও আক্রমণ শেষ)
+  checkWave() {
+    if (!this.wave) return;
+    const alive = this.me.units.filter((u) => this.wave.has(u.id) && u.order[0] === R.ATTACK).length;
+    if (alive * 3 > this.wave.size) return;
+    this.wave = null;
+    for (const b of [1, 2]) this.goHome(b);
+  }
+
   attack() {
     this.order(0, R.RETREAT); // দল ১ ঘরে
-    if (this.wave) {
-      const alive = this.me.units.filter((u) => this.wave.has(u.id) && u.order[0] === R.ATTACK).length;
-      // নিয়ম ৭: দুই-তৃতীয়াংশ মরলে ফেরা (লক্ষ্য ভাঙলেও আক্রমণ শেষ)
-      if (alive * 3 > this.wave.size) return;
-      this.wave = null;
-      for (const b of [1, 2]) this.goHome(b);
-      return;
-    }
+    if (this.wave) return;
     // আগের আক্রমণের সৈন্য ঘরে না ফেরা পর্যন্ত নতুন আক্রমণ নয়
     const returning = this.me.units.some((u) => u.b !== 0 && Match.dist(u, u.home) > 100);
     if (!returning && this.used(1) >= ATTACK_SLOTS && this.used(2) >= ATTACK_SLOTS) {

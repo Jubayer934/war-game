@@ -5,7 +5,15 @@ const rangeBtn = document.getElementById('rangeBtn');
 const goldEl = document.getElementById('gold');
 const minersEl = document.getElementById('miners');
 const battalionBtns = document.querySelectorAll('#battalions button');
-let battalion = 0;          // বাছাই করা দল
+let battalion = 0;          // বাছাই করা দল (নতুন সৈন্য এই দলে যায়)
+let picked = false;         // দল বাছা আছে কি না (থাকলে হুকুমের button দেখায়)
+let view = { scale: 1, ox: 0, oy: 0, fit: 1, w: 0, h: 0 }; // মাঠ screen-এর কোথায় কত বড়
+const cam = { z: 1, x: 0, y: 0 }; // zoom কত, আর screen-এর মাঝে মাঠের কোন জায়গা
+const MAX_ZOOM = 4;
+const EDGE_ROOM = 90;       // zoom করলে কিনারার বাইরে এতটা সরানো যায়, যাতে ঘাঁটি button-এর নিচে আটকে না থাকে
+const mini = document.getElementById('mini');
+let raided = false;         // আমার ঘাঁটিতে শত্রু আছে কি না
+let ended = false;          // এই ম্যাচের শেষ দেখা হয়েছে কি না
 const buyBtn = document.getElementById('buyBtn');
 const restartBtn = document.getElementById('restartBtn');
 const $ = (id) => document.getElementById(id);
@@ -19,6 +27,7 @@ const SIZES = {
   statue: 130, goldmine: 90,
   miner: 62, coin: 34,
   tree_1: 90, tree_2: 90, rock_1: 55, rock_2: 45, grass: 40,
+  tent: 120, flag: 80, fence: 70,
 };
 
 const armyBtns = document.querySelectorAll('#army button');
@@ -75,7 +84,7 @@ async function loadTeam(file, name) {
 }
 
 async function loadAll() {
-  const plain = ['arrow', 'goldmine', 'coin', 'tree_1', 'tree_2', 'rock_1', 'rock_2', 'grass'];
+  const plain = ['bot', 'arrow', 'goldmine', 'coin', 'tree_1', 'tree_2', 'rock_1', 'rock_2', 'grass', 'fence'];
   const miner = [];
   for (const [act, count] of Object.entries(FRAMES)) {
     for (const dir of ['front', 'back', 'left']) {
@@ -84,6 +93,7 @@ async function loadAll() {
   }
   await Promise.all([
     ...plain.map(async (n) => { images[n] = await loadImage(`svg/${n}.svg`); }),
+    ...['tent', 'flag'].map((n) => loadTeam(n, n)),
     ...['idle', 'shoot_1', 'shoot_2', 'damaged', 'broken'].map((n) => loadTeam(`statue_${n}`, `statue_${n}_`)),
     ...['front', 'back', 'left'].flatMap((d) => [1, 2, 3].map((f) => loadTeam(`miner_death_${d}_${f}`, `miner_death_${d}_${f}_`))),
     ...KINDS.flatMap((k) => Object.entries(UNIT_FRAMES).flatMap(([act, count]) => ['front', 'back', 'left'].flatMap(
@@ -102,14 +112,17 @@ function ellipse(x, y, r) {
 const bakes = new Map();
 const BAKE = Math.min(screen.width, screen.height) < 600 ? 96 : 192; // ফোনে ছোট ছবি
 function baked(img) {
-  let c = bakes.get(img);
+  const px = cam.z > 1.8 ? BAKE * 2 : BAKE; // কাছ থেকে দেখলে বড় ছবি, নাহলে ঝাপসা লাগে
+  let sizes = bakes.get(img);
+  if (!sizes) bakes.set(img, (sizes = {}));
+  let c = sizes[px];
   if (!c) {
-    const k = BAKE / Math.max(img.naturalWidth, img.naturalHeight);
+    const k = px / Math.max(img.naturalWidth, img.naturalHeight);
     c = document.createElement('canvas');
     c.width = Math.round(img.naturalWidth * k);
     c.height = Math.round(img.naturalHeight * k);
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    bakes.set(img, c);
+    sizes[px] = c;
   }
   return c;
 }
@@ -117,6 +130,66 @@ function baked(img) {
 // পায়ের জায়গা (x, y) ধরে ছবি বসায়
 function sprite(img, x, y, size) {
   ctx.drawImage(baked(img), x - size / 2, y * TILT - size * 0.85, size, size);
+}
+
+// রাস্তা, পানি, সেতু আর চত্বর। মাঠের সমতল জিনিস, তাই সবার আগে আঁকা হয়
+function drawGround() {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, map.width, map.height * TILT);
+  ctx.clip();
+  ctx.scale(1, TILT);
+  ctx.lineCap = 'round';
+  for (const [width, color] of [[map.roadWidth + 12, '#a98a55'], [map.roadWidth, '#d3b47a']]) {
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    for (const [ax, ay, bx, by] of map.roads) {
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+    }
+    ctx.stroke();
+  }
+  const { x, y, r, moat, bridges } = map.plaza;
+  const disc = (radius, color, edge) => {
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = edge;
+    ctx.stroke();
+  };
+  disc(moat, '#4d9fc4', '#6b5a3c');
+  disc(r, '#a9a69b', '#6f6c63');
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#918e83';
+  for (const k of [0.75, 0.5]) {
+    ctx.beginPath();
+    ctx.arc(x, y, r * k, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  for (const deg of bridges) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate((deg * Math.PI) / 180);
+    const long = moat - r + 30;
+    const wide = map.roadWidth;
+    ctx.fillStyle = '#a4713f';
+    ctx.fillRect(r - 15, -wide / 2, long, wide);
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#5f3f20';
+    ctx.strokeRect(r - 15, -wide / 2, long, wide);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let d = r; d < r - 15 + long; d += 18) {
+      ctx.moveTo(d, -wide / 2);
+      ctx.lineTo(d, wide / 2);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
 }
 
 function draw() {
@@ -136,9 +209,17 @@ function draw() {
 
   // পুরো মাঠ screen-এ আঁটানো
   const fieldH = map.height * TILT;
-  const scale = Math.min(w / map.width, h / (fieldH + HEAD_ROOM * 2));
-  const ox = (w - map.width * scale) / 2;
-  const oy = (h - fieldH * scale) / 2;
+  const fit = Math.min(w / map.width, h / (fieldH + HEAD_ROOM * 2));
+  const scale = fit * cam.z;
+  // মাঠ screen-এর চেয়ে ছোট হলে মাঝে, বড় হলে সরানো যায় কিন্তু হারিয়ে যায় না
+  const place = (room_, from, long, mid) => (long * scale <= room_
+    ? (room_ - long * scale) / 2 - from * scale
+    : Math.min(EDGE_ROOM - from * scale, Math.max(room_ - EDGE_ROOM - (from + long) * scale, room_ / 2 - mid * scale)));
+  const ox = place(w, 0, map.width, cam.x);
+  const oy = place(h, -HEAD_ROOM, fieldH + HEAD_ROOM * 2, cam.y);
+  cam.x = (w / 2 - ox) / scale;
+  cam.y = (h / 2 - oy) / scale;
+  view = { scale, ox, oy, fit, w, h };
   ctx.translate(ox, oy);
   ctx.scale(scale, scale);
 
@@ -147,6 +228,7 @@ function draw() {
   ctx.strokeStyle = '#4b5e2d';
   ctx.lineWidth = 8;
   ctx.strokeRect(0, 0, map.width, fieldH);
+  drawGround();
 
   for (const b of map.bases) {
     ellipse(b.statue.x, b.statue.y, 120);
@@ -174,7 +256,9 @@ function draw() {
 
   // পেছনের জিনিস আগে আঁকা হবে
   const things = [];
-  for (const [type, x, y] of map.decor) things.push({ img: images[type], x, y, size: SIZES[type] });
+  // তাঁবু আর পতাকায় খেলোয়াড়ের রঙ (owner)
+  for (const [type, x, y, owner] of map.decor) things.push({ img: images[type + (owner ?? '')], x, y, size: SIZES[type] });
+  things.push({ img: images.goldmine, x: map.plaza.x, y: map.plaza.y + 20, size: SIZES.goldmine }); // শুধু সাজ
   for (const b of map.bases) {
     things.push({ img: images[`statue_${statuePose(b.id)}_${b.id}`], x: b.statue.x, y: b.statue.y, size: SIZES.statue });
     things.push({ img: images.goldmine, x: b.mine.x, y: b.mine.y, size: SIZES.goldmine });
@@ -213,12 +297,23 @@ function draw() {
   ctx.fillStyle = '#fff';
   for (const b of map.bases) {
     const y = b.statue.y * TILT + 28;
-    const label = NAMES[b.id] + (b.id === ME ? ' (আপনি)' : room?.seats[b.id] === 1 ? '' : ' (bot)');
+    const label = NAMES[b.id] + (b.id === ME ? ' (আপনি)' : '');
     ctx.strokeText(label, b.statue.x, y);
     ctx.fillText(label, b.statue.x, y);
+    if (b.id !== ME && room?.seats[b.id] !== 1) { // bot-এর চিহ্ন
+      const size = Math.max(30, 14 / scale);
+      ctx.drawImage(images.bot, b.statue.x + ctx.measureText(label).width / 2 + 4, y, size, size);
+    }
   }
+  drawMini();
   if (next && (next.w !== -1 || next.h[ME] <= 0)) { // ফলাফল
+    // zoom যাই থাক, লেখা পুরো মাঠের মাপে screen-এর মাঝে
+    ctx.setTransform(dpr * fit, 0, 0, dpr * fit, (dpr * (w - map.width * fit)) / 2, (dpr * (h - fieldH * fit)) / 2);
     ctx.textBaseline = 'middle';
+    ctx.save(); // লেখা যেন পড়া যায়, তাই মাঠ একটু অন্ধকার
+    ctx.fillStyle = '#0d120999';
+    ctx.fillRect(0, 0, map.width, fieldH);
+    ctx.restore();
     if (!next.r) { // ম্যাচ চলছে, আপনি বাদ
       ctx.font = 'bold 90px system-ui, sans-serif';
       ctx.lineWidth = 12;
@@ -227,7 +322,7 @@ function draw() {
     } else { // ফলাফল: সবার স্থান
       const mine = next.r.find((r) => r[0] === ME)[1];
       const sign = next.w === ME ? 'win' : next.w === -2 && mine === 1 ? 'draw' : 'lose';
-      const size = Math.max(52, 15 / scale);
+      const size = Math.max(52, 15 / fit);
       const top = fieldH / 2 - (next.r.length * size * 1.4) / 2;
       ctx.drawImage(images[sign], map.width / 2 - 70, top - 170, 140, 140);
       ctx.font = `bold ${size}px system-ui, sans-serif`;
@@ -239,6 +334,53 @@ function draw() {
       });
     }
   }
+}
+
+// ছোট map: শুধু zoom করলে দেখায়
+function drawMini() {
+  mini.hidden = cam.z <= 1.05 || !next || next.w !== -1;
+  if (mini.hidden) return;
+  const g = mini.getContext('2d');
+  const k = mini.width / map.width;
+  const fieldH = map.height * TILT;
+  mini.height = Math.round(fieldH * k);
+  g.fillStyle = '#7d9a4e';
+  g.fillRect(0, 0, mini.width, mini.height);
+  g.save();
+  g.scale(k, k * TILT);
+  g.strokeStyle = '#d3b47a';
+  g.lineWidth = map.roadWidth;
+  g.beginPath();
+  for (const [ax, ay, bx, by] of map.roads) { g.moveTo(ax, ay); g.lineTo(bx, by); }
+  g.stroke();
+  const dot = (x, y, r, color) => {
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = color;
+    g.fill();
+  };
+  dot(map.plaza.x, map.plaza.y, map.plaza.moat, '#4d9fc4');
+  dot(map.plaza.x, map.plaza.y, map.plaza.r, '#a9a69b');
+  for (const b of map.bases) dot(b.statue.x, b.statue.y, 80, next.h[b.id] > 0 ? COLORS[b.id] : '#555');
+  next.u.forEach((list, id) => { for (const [x, y] of list) dot(x, y, 28, COLORS[id]); });
+  if (raided && Math.floor(performance.now() / 300) % 2) { // হামলা: লাল হয়ে জ্বলে
+    const s = map.bases[ME].statue;
+    dot(s.x, s.y, 170, '#ff2a1ab0');
+  }
+  g.restore();
+  g.strokeStyle = '#fff';
+  g.lineWidth = 3;
+  g.strokeRect((-view.ox / view.scale) * k, (-view.oy / view.scale) * k, (view.w / view.scale) * k, (view.h / view.scale) * k);
+}
+
+// screen-এর (px, py) জায়গাটা স্থির রেখে zoom
+function zoomAt(px, py, z) {
+  const x = (px - view.ox) / view.scale;
+  const y = (py - view.oy) / view.scale;
+  cam.z = Math.max(1, Math.min(MAX_ZOOM, z));
+  const scale = view.fit * cam.z;
+  cam.x = x + (view.w / 2 - px) / scale;
+  cam.y = y + (view.h / 2 - py) / scale;
 }
 
 // server-এর দুই অবস্থার মাঝের জায়গা হিসাব করে মজুর সাজায়
@@ -341,7 +483,7 @@ function drawMiner({ img, x, y, flip, hp, alpha = 1, size = SIZES.miner }) {
 // অবস্থা অনুযায়ী ছবি: আঘাত, হাঁটা, নাহলে দাঁড়ানো
 function drawUnit({ x, y, type, id, hp, uid, b, since, moving }) {
   const size = UNIT_SIZE[type];
-  if (id === ME && b === battalion) { // বাছাই করা দলের গোল দাগ
+  if (id === ME && picked && b === battalion) { // বাছাই করা দলের গোল দাগ
     ellipse(x, y, size * 0.27);
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 3;
@@ -404,9 +546,9 @@ function showState() {
   goldEl.textContent = bn(next ? next.g : 0);
   minersEl.textContent = `${bn(count)}/${bn(rules?.max ?? 8)}`;
   const online = socket?.readyState === WebSocket.OPEN && !!next && next.w === -1 && next.h[ME] > 0;
-  if (next && socket?.readyState === WebSocket.OPEN) {
-    statusEl.textContent = `${room?.code ?? ''} · সময় ${bn(Math.floor(next.left / 60))}:${next.left % 60 < 10 ? '০' : ''}${bn(next.left % 60)}`;
-  }
+  $('clock').textContent = socket?.readyState !== WebSocket.OPEN ? 'সংযোগ নেই'
+    : next ? `${bn(Math.floor(next.left / 60))}:${next.left % 60 < 10 ? '০' : ''}${bn(next.left % 60)}` : '';
+  $('roomCode').textContent = room ? `room ${room.code}` : '';
   // নতুন ম্যাচ শুধু host: খেলা শেষে, বা একা খেললে যেকোনো সময়
   const alone = !!room && room.seats.filter(Boolean).length === 1;
   restartBtn.hidden = !room || room.host !== ME || !(alone || (!!next && next.w !== -1));
@@ -416,13 +558,20 @@ function showState() {
   for (const [, , type, , , b] of next?.u[ME] ?? []) used[b] += rules.units[type].size;
   for (const btn of battalionBtns) {
     const i = Number(btn.dataset.b);
-    btn.textContent = `দল ${bn(i + 1)}: ${bn(used[i])}/${bn(rules?.slots ?? 20)}`;
+    const [order, target] = next?.o[i] ?? [2, 0];
+    const doing = document.createElement('small'); // দল কী করছে
+    doing.textContent = order === 0 ? `⚔ ${NAMES[target]}` : order === 1 ? 'পাহারা' : 'ঘরে';
+    const label = `দল ${bn(i + 1)} · ${bn(used[i])}`;
+    if (btn.textContent !== label + doing.textContent) btn.replaceChildren(label, doing);
+    btn.setAttribute('aria-pressed', String(i === battalion));
+    btn.setAttribute('aria-expanded', String(picked && i === battalion));
   }
   const foes = [0, 1, 2, 3].filter((i) => i !== ME);
   orderBtns.forEach((btn, i) => {
     if (btn.dataset.order !== '0') return;
     btn.dataset.target = foes[i];
     btn.querySelector('small').textContent = NAMES[foes[i]];
+    btn.style.borderColor = COLORS[foes[i]];
   });
   for (const btn of orderBtns) {
     const order = Number(btn.dataset.order);
@@ -432,6 +581,7 @@ function showState() {
     btn.disabled = !online || (order === 0 && next.h[target] <= 0);
     btn.setAttribute('aria-pressed', String(!!now && now[0] === order && now[1] === target));
   }
+  $('orders').hidden = !picked || !online;
   for (const btn of armyBtns) {
     const u = rules?.units[btn.dataset.type];
     btn.disabled = !online || !next || next.g < u.cost || used[battalion] + u.size > rules.slots;
@@ -469,7 +619,7 @@ function showScreen() {
 function showLobby() {
   $('code').textContent = room.code;
   $('lobbyIncome').textContent = `মজুরের আয়: প্রতি ৫ সেকেন্ডে ${bn(room.income)} সোনা, দাম ${bn(room.cost)}`;
-  $('buyBtn').textContent = `মজুর কেনো (${bn(room.cost)})`;
+  $('costLabel').textContent = bn(room.cost);
   $('ruleCost').textContent = bn(room.cost);
   $('ruleIncome').textContent = bn(room.income);
   $('seats').replaceChildren(...room.seats.map((state, i) => {
@@ -483,8 +633,8 @@ function showLobby() {
 }
 
 function reset() {
-  $('ruleIncome').textContent = bn(12);
-  $('ruleCost').textContent = bn(100);
+  $('ruleIncome').textContent = bn(10);
+  $('ruleCost').textContent = bn(200);
   room = map = prev = next = null;
   ME = 0;
   coins.length = 0;
@@ -544,16 +694,25 @@ function connect() {
       map = msg.map;
       prev = next = null;
       coins.length = 0;
+      picked = ended = raided = false;
+      cam.z = 1;
+      fingers.clear();
+      openMenu(false);
       showScreen();
       showState();
     } else if (msg.t === 's') {
       // কেনার সময় সোনা কমে, তাই শুধু বাড়লে চিহ্ন দেখানো হয়
-      if (next && msg.g > next.g) coins.push({ at: performance.now(), amount: msg.g - next.g });
+      if (next && msg.g > next.g) {
+        coins.push({ at: performance.now(), amount: msg.g - next.g });
+        Sound.play('coin');
+      }
       prev = next;
       next = msg;
       // একই তীর যেন দুইবার না আসে (কেনার সাথে সাথেও data আসে)
       for (const [id, x, y] of msg.a) {
-        if (!shots.some((s) => s.id === id && performance.now() - s.at < 500)) shots.push({ id, x, y, at: performance.now() });
+        if (shots.some((s) => s.id === id && performance.now() - s.at < 500)) continue;
+        shots.push({ id, x, y, at: performance.now() });
+        Sound.play('arrow');
       }
       // আগে ছিল, এখন নেই: সেই মজুর মারা গেছে
       prev?.m.forEach((list, id) => {
@@ -569,15 +728,31 @@ function connect() {
           const now = msg.u[id].find((q) => q[3] === uid);
           const at = performance.now();
           if (now) {
-            if (now[4] < hp) effects.push({ img: 'hit', x: now[0], y: now[1], size: 22, at, life: 180 });
+            if (now[4] < hp) {
+              effects.push({ img: 'hit', x: now[0], y: now[1], size: 22, at, life: 180 });
+              Sound.play('hit');
+            }
             continue;
           }
+          Sound.play('fall');
           corpses.push({ x, y, id, kind: KINDS[type], size: UNIT_SIZE[type], face: facing.get(uid) || ['front', false], at });
           effects.push({ img: 'dust', x, y, size: UNIT_SIZE[type] * 0.8, at: at + 350, life: 500 });
         }
       });
       nextAt = performance.now();
+      // আমার মূর্তির পাহারার এলাকায় শত্রু ঢুকলে সতর্ক করা
+      const home = map?.bases[ME].statue;
+      const danger = !!home && msg.w === -1 && msg.h[ME] > 0 && msg.u.some((list, id) => id !== ME
+        && list.some(([x, y]) => Math.hypot(x - home.x, y - home.y) <= map.guardRange));
+      if (danger && !raided) Sound.play('alarm');
+      raided = danger;
       showState();
+      if (msg.w !== -1 && !ended) { // ম্যাচ শেষ: "আবার খেলো" আর "বের হও" সামনে আনা
+        ended = true;
+        cam.z = 1;
+        Sound.play(msg.w === ME ? 'win' : 'lose');
+        openMenu(true);
+      }
     } else if (msg.t === 'fail') {
       if (msg.why === 'expired') saveSeat(null);
       reset();
@@ -626,9 +801,7 @@ for (const btn of sizeBtns) {
 $('createBtn').addEventListener('click', () => {
   const income = Number($('incomeInput').value);
   const cost = Number($('costInput').value);
-  if (!Number.isInteger(income) || income < 1 || income > 100) $('notice').textContent = 'মজুরের আয় ১ থেকে ১০০-র মধ্যে লিখুন।';
-  else if (!Number.isInteger(cost) || cost < 10 || cost > 500) $('notice').textContent = 'মজুরের দাম ১০ থেকে ৫০০-র মধ্যে লিখুন।';
-  else send({ t: 'create', players, income, cost });
+  send({ t: 'create', players, income, cost });
 });
 $('joinForm').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -669,19 +842,128 @@ rangeBtn.addEventListener('click', () => {
   draw();
 });
 
-buyBtn.addEventListener('click', () => send({ t: 'buy' }));
+document.getElementById('hudRules').addEventListener('click', () => rulesBox.showModal());
+
+function openMenu(open) {
+  $('gameMenu').hidden = !open;
+  $('menuBtn').setAttribute('aria-expanded', String(open));
+}
+$('menuBtn').addEventListener('click', () => openMenu($('gameMenu').hidden));
+
+function order(kind, target) {
+  send({ t: 'order', b: battalion, order: kind, target });
+  Sound.play('order');
+  picked = false; // হুকুম দেওয়া হলে button সরে যায়, মাঠ খোলা থাকে
+  showState();
+}
+
+// মাঠে ছোঁয়া: শত্রুর ঘাঁটি হলে বাছা দল আক্রমণে যায়, নাহলে বাছাই আর menu বন্ধ
+function tap(px, py) {
+  openMenu(false);
+  if (!map) return;
+  const x = (px - view.ox) / view.scale;
+  const y = (py - view.oy) / view.scale;
+  const foe = map.bases.find((b) => b.id !== ME && next?.h[b.id] > 0
+    && Math.hypot(x - b.statue.x, y - (b.statue.y * TILT - 40)) < 130);
+  if (picked && foe && next.w === -1 && next.h[ME] > 0) order(0, foe.id);
+  else { picked = false; showState(); }
+}
+
+// এক আঙুলে টেনে সরানো, দুই আঙুলে zoom, পরপর দুই ছোঁয়ায় পুরো মাঠ
+const fingers = new Map(); // আঙুল বা mouse -> এখন কোথায়
+let moved = false;         // এই ছোঁয়ায় টানা বা zoom হয়েছে কি না
+let startAt = null;
+let lastTap = { at: 0, x: 0, y: 0 };
+const spot = (e) => {
+  const box = canvas.getBoundingClientRect();
+  return { x: e.clientX - box.left, y: e.clientY - box.top };
+};
+// দুই আঙুলের মাঝখান আর দূরত্ব
+const pair = () => {
+  const [a, b] = [...fingers.values()];
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
+};
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.button > 0) return;
+  canvas.setPointerCapture(e.pointerId);
+  if (!fingers.size) { moved = false; startAt = spot(e); } else moved = true;
+  fingers.set(e.pointerId, spot(e));
+});
+canvas.addEventListener('pointermove', (e) => {
+  const old = fingers.get(e.pointerId);
+  if (!old || !map) return;
+  const now = spot(e);
+  if (fingers.size >= 2) {
+    const before = pair();
+    fingers.set(e.pointerId, now);
+    const after = pair();
+    if (before.d > 0) zoomAt(before.x, before.y, cam.z * (after.d / before.d));
+    cam.x -= (after.x - before.x) / (view.fit * cam.z);
+    cam.y -= (after.y - before.y) / (view.fit * cam.z);
+    draw();
+    return;
+  }
+  if (!moved && Math.hypot(now.x - startAt.x, now.y - startAt.y) < 10) return; // আঙুল একটু কাঁপলে ছোঁয়াই
+  moved = true;
+  cam.x -= (now.x - old.x) / view.scale;
+  cam.y -= (now.y - old.y) / view.scale;
+  fingers.set(e.pointerId, now);
+  draw();
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (!fingers.delete(e.pointerId) || fingers.size || moved) return;
+  const p = spot(e);
+  const at = performance.now();
+  if (at - lastTap.at < 300 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 40) {
+    cam.z = 1;
+    lastTap.at = 0;
+    return;
+  }
+  lastTap = { at, ...p };
+  tap(p.x, p.y);
+});
+canvas.addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); });
+canvas.addEventListener('wheel', (e) => { // computer-এ mouse-এর চাকা
+  e.preventDefault();
+  if (!map) return;
+  const p = spot(e);
+  zoomAt(p.x, p.y, cam.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
+  draw();
+}, { passive: false });
+document.addEventListener('gesturestart', (e) => e.preventDefault()); // iPhone-এ পুরো পাতা যেন zoom না হয়
+
+// ছোট map-এ ছুঁলে বা টানলে সেখানে যায়
+function jump(e) {
+  const box = mini.getBoundingClientRect();
+  cam.x = ((e.clientX - box.left) / box.width) * map.width;
+  cam.y = ((e.clientY - box.top) / box.height) * map.height * TILT;
+  draw();
+}
+mini.addEventListener('pointerdown', (e) => { mini.setPointerCapture(e.pointerId); jump(e); });
+mini.addEventListener('pointermove', (e) => { if (mini.hasPointerCapture(e.pointerId)) jump(e); });
+
+// শব্দ
+document.addEventListener('pointerdown', () => Sound.unlock());
+const soundBtn = document.getElementById('soundBtn');
+function showSound() {
+  soundBtn.textContent = Sound.muted ? 'শব্দ বন্ধ' : 'শব্দ চালু';
+  soundBtn.classList.toggle('off', Sound.muted);
+}
+soundBtn.addEventListener('click', () => { Sound.toggle(); showSound(); });
+showSound();
+
+buyBtn.addEventListener('click', () => { send({ t: 'buy' }); Sound.play('buy'); });
 for (const btn of orderBtns) {
-  btn.addEventListener('click', () => send({
-    t: 'order', b: battalion, order: Number(btn.dataset.order), target: Number(btn.dataset.target),
-  }));
+  btn.addEventListener('click', () => order(Number(btn.dataset.order), Number(btn.dataset.target)));
 }
 for (const btn of armyBtns) {
-  btn.addEventListener('click', () => send({ t: 'army', type: Number(btn.dataset.type), b: battalion }));
+  btn.addEventListener('click', () => { send({ t: 'army', type: Number(btn.dataset.type), b: battalion }); Sound.play('buy'); });
 }
 for (const btn of battalionBtns) {
   btn.addEventListener('click', () => {
-    battalion = Number(btn.dataset.b);
-    for (const x of battalionBtns) x.setAttribute('aria-pressed', String(x === btn));
+    const b = Number(btn.dataset.b);
+    picked = !(picked && battalion === b); // আবার চাপলে বন্ধ
+    battalion = b;
     showState();
   });
 }
