@@ -26,9 +26,9 @@ function lane(base, i) {
 }
 
 // সেনার খালি ঘর থেকে size টা। আগে পাশাপাশি ঘর খোঁজা হয়, না পেলে যেগুলো খালি
-function freeSlots(units, size, max) {
+function freeSlots(units, size) {
   const taken = new Set(units.flatMap((u) => u.slots));
-  const free = [...Array(max).keys()].filter((i) => !taken.has(i));
+  const free = [...Array(R.BATTALION_SLOTS).keys()].filter((i) => !taken.has(i));
   for (let i = 0; i + size <= free.length; i++) {
     if (free[i + size - 1] - free[i] === size - 1) return { slots: free.slice(i, i + size), joined: true };
   }
@@ -36,18 +36,16 @@ function freeSlots(units, size, max) {
 }
 
 // battalion b-এর জায়গা: মূর্তির পেছনে, বামে, মাঝে বা ডানে
-function post(base, b, slots, max) {
+function post(base, b, slots) {
   const dx = base.mine.x - base.statue.x;
   const dy = base.mine.y - base.statue.y;
   const len = Math.hypot(dx, dy);
   const ux = dx / len;
   const uy = dy / len;
-  // জায়গা ২০-এর বেশি হলে সারি ঘন হয়, যাতে সেনা মাঠের বাইরে না যায়
-  const gap = Math.min(26, 78 / Math.max(1, Math.ceil(max / 5) - 1));
   let f = 0;
   let s = 0;
   for (const i of slots) {
-    f -= 95 + Math.floor(i / 5) * gap;
+    f -= 95 + Math.floor(i / 5) * 26;
     s += [-150, 0, 150][b] + ((i % 5) - 2) * 28;
   }
   f /= slots.length;
@@ -59,10 +57,9 @@ function post(base, b, slots, max) {
 }
 
 class Match {
-  constructor(map, { minutes = R.MATCH_MINUTES, slots = R.BATTALION_SLOTS } = {}) {
+  constructor(map, income = R.MINER_INCOME) {
     this.map = map;
-    this.slots = slots;                                  // প্রতি দলে জায়গা
-    this.ticks = (minutes * 60 * 1000) / R.TICK_MS;     // ম্যাচের দৈর্ঘ্য
+    this.income = income;   // প্রতি মজুর প্রতি ৫ সেকেন্ডে
     this.tick = 0;
     this.nextId = 0;
     this.winner = -1;   // -1 চলছে, -2 ড্র, নাহলে জয়ীর নম্বর
@@ -95,13 +92,13 @@ class Match {
     if (!p || p.life <= 0 || this.winner !== -1 || !u || ![0, 1, 2].includes(b)) return false;
     const mates = p.units.filter((x) => x.b === b);
     const used = mates.reduce((n, x) => n + R.UNITS[x.type].size, 0);
-    if (p.gold < u.cost || used + u.size > this.slots) return false;
+    if (p.gold < u.cost || used + u.size > R.BATTALION_SLOTS) return false;
     p.gold -= u.cost;
-    const { slots, joined } = freeSlots(mates, u.size, this.slots);
+    const { slots, joined } = freeSlots(mates, u.size);
     // ছড়ানো ঘর হলে প্রথমটায় দাঁড়ায়, নাহলে অন্যের গায়ে পড়তে পারে
-    const home = post(p.base, b, joined ? slots : [slots[0]], this.slots);
-    // নতুন সৈন্য শুরুতে পাহারায় থাকে
-    p.units.push({ id: this.nextId++, type, b, slots, life: u.life, cd: 0, order: [R.RETREAT, 0], home, goal: home, ...home });
+    const home = post(p.base, b, joined ? slots : [slots[0]]);
+    // নতুন সৈন্য মূর্তির পেছনে অপেক্ষা করে (ready = ঘরে পৌঁছানো দল)
+    p.units.push({ id: this.nextId++, type, b, slots, life: u.life, cd: 0, order: [R.RETREAT, 0], ready: true, home, goal: home, ...home });
     return true;
   }
 
@@ -116,6 +113,8 @@ class Match {
     p.units.forEach((x, i) => {
       if (x.b !== b) return;
       x.order = [...p.orders[b]];
+      // পিছু হটার পথে থাকা সৈন্য ঘরে না পৌঁছানো পর্যন্ত কাউকে তাড়া করে না
+      x.ready = order === R.RETREAT && Match.dist(x, x.home) < 1;
       if (!attack) { x.goal = x.home; return; }
       // মূর্তিকে ঘিরে দাঁড়ায়, নিজের ঘাঁটির দিকের পাশে
       const t = this.players[target].base.statue;
@@ -179,6 +178,7 @@ class Match {
         const s = R.UNITS[u.type];
         if (u.cd > 0) u.cd--;
         const [order, target] = u.order;
+        if (order === R.RETREAT && Match.dist(u, u.home) < 1) u.ready = true;
         let foe = null;
         if (order === R.GUARD) {
           // এলাকার ভেতরের শত্রু, মজুর বা পাহারার সৈন্যকে মারা শত্রু, আর গায়ের কাছে বা নিজের তীরের মধ্যে আসা শত্রু
@@ -193,7 +193,7 @@ class Match {
           foe = Match.nearest(u, foes.filter((t) => Match.dist(u, t.at) <= R.TOUCH));
         }
         // মজুর আক্রান্ত হলে ঘরের দল নিজে থেকেই তেড়ে যায়
-        if (order === R.RETREAT) {
+        if (order === R.RETREAT && u.ready) {
           const raider = Match.nearest(u, foes.filter((t) => t.unit && t.unit.raid === id
             && this.tick - t.unit.minerAt <= R.SAFE_TICKS));
           if (raider) foe = raider;
@@ -259,7 +259,7 @@ class Match {
       }
       if (!m.away) {
         m.t++;
-        if (m.t === CYCLE) { p.gold += R.MINER_INCOME; m.t = 0; }
+        if (m.t === CYCLE) { p.gold += this.income; m.t = 0; }
         continue;
       }
       const danger = foes.some((f) => f.unit
@@ -291,7 +291,7 @@ class Match {
     });
     const left = this.players.map((p, id) => (p.life > 0 ? id : -1)).filter((id) => id >= 0);
     if (left.length === 1) this.winner = left[0];
-    else if (!left.length || this.tick >= this.ticks) this.winner = -2; // ড্র
+    else if (!left.length || this.tick >= R.MATCH_TICKS) this.winner = -2; // ড্র
   }
 
   // মজুর এখন কোথায় আর কী করছে: [x, y, কাজ]
@@ -312,7 +312,7 @@ class Match {
       m: this.players.map((p) => p.miners.map((m) => [...Match.place(m), m.id, m.life / R.MINER_LIFE])),
       u: this.players.map((p) => p.units.map((x) => [Math.round(x.x), Math.round(x.y), x.type, x.id, x.life / R.UNITS[x.type].life, x.b, x.cd > 0 && R.UNITS[x.type].every - x.cd < 6 ? R.UNITS[x.type].every - x.cd : -1])),
       h: this.players.map((p) => p.life / R.STATUE_LIFE),
-      left: Math.ceil((this.ticks - this.tick) * R.TICK_MS / 1000),
+      left: Math.ceil((R.MATCH_TICKS - this.tick) * R.TICK_MS / 1000),
       w: this.winner,
       o: this.players[id].orders,
       a: this.shots || [],

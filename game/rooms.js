@@ -13,28 +13,16 @@ const HOLD_MS = 3 * 60 * 1000;   // খেলার বাইরে offline হ�
 
 const RULES = {
   cost: R.MINER_COST, max: R.MINER_MAX, sendMs: R.TICK_MS * R.SEND_EVERY,
-  units: R.UNITS, minutesRange: R.MINUTES_RANGE, slotsRange: R.SLOTS_RANGE, bonus: R.BONUS, tickMs: R.TICK_MS,
+  units: R.UNITS, slots: R.BATTALION_SLOTS, bonus: R.BONUS, tickMs: R.TICK_MS,
 };
 
 const rooms = new Map();
 
-// control আর অদৃশ্য দিক-বদলের অক্ষর বাদ, অল্প লম্বা
-function cleanName(name) {
-  if (typeof name !== 'string') return '';
-  const s = name.replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim();
-  return [...s].slice(0, R.NAME_MAX).join('').trim();
-}
-
-// সীমার মধ্যে পূর্ণ সংখ্যা, ভুল হলে আগেরটাই থাকে
-function clamp(value, [min, max], old) {
-  return Number.isInteger(value) ? Math.min(max, Math.max(min, value)) : old;
-}
-
 class Room {
-  constructor(code, size) {
+  constructor(code, size, income) {
     this.code = code;
-    this.seats = Array(size).fill(null); // { token, name, conn, goneAt }
-    this.settings = { minutes: R.MATCH_MINUTES, slots: R.BATTALION_SLOTS };
+    this.income = income;
+    this.seats = Array(size).fill(null); // { token, conn, goneAt }
     this.match = null;
     this.bots = new Map();               // ঘাঁটির নম্বর -> Bot
     this.timer = null;
@@ -63,12 +51,10 @@ class Room {
   // সবাইকে room-এর অবস্থা জানানো
   tell() {
     this.seats.forEach((s, id) => s?.conn?.send({
-      t: 'room', code: this.code, you: id, host: this.host, token: s.token,
+      t: 'room', code: this.code, income: this.income, you: id, host: this.host, token: s.token,
       // 0 খালি, 1 online, 2 offline
       seats: this.seats.map((x) => (!x ? 0 : x.conn ? 1 : 2)),
       started: !!this.match && !s.fresh,
-      names: this.seats.map((x) => x?.name ?? ''),
-      settings: this.settings,
     }));
   }
 
@@ -101,13 +87,13 @@ class Room {
     this.sendMap(id);
   }
 
-  join(conn, name) {
+  join(conn) {
     this.prune();
     if (this.playing) return null;
     const id = this.seats.indexOf(null);
     if (id < 0) return null;
     // fresh: শেষ হওয়া ম্যাচের পরে এলে পুরনো ফল না দেখে lobby-তে থাকে
-    const seat = { token: crypto.randomBytes(12).toString('hex'), name: cleanName(name), conn: null, goneAt: 0, fresh: !!this.match };
+    const seat = { token: crypto.randomBytes(12).toString('hex'), conn: null, goneAt: 0, fresh: !!this.match };
     this.seats[id] = seat;
     this.sit(seat, conn);
     return seat;
@@ -147,44 +133,12 @@ class Room {
     this.prune();
     clearInterval(this.timer);
     for (const s of this.seats) if (s) s.fresh = false;
-    this.match = new Match(maps[this.seats.length], this.settings);
+    this.match = new Match(maps[this.seats.length], this.income);
     this.bots.clear();
     this.syncBots();
     this.tell();
     this.seats.forEach((_, i) => this.sendMap(i));
     this.run();
-  }
-
-  // নিজের নাম বদলানো
-  rename(conn, name) {
-    const seat = this.seats.find((s) => s?.conn === conn);
-    if (!seat) return;
-    seat.name = cleanName(name);
-    this.tell();
-  }
-
-  // শুধু host, আর শুধু খেলা না চলার সময়
-  configure(conn, msg) {
-    const id = this.seats.findIndex((s) => s?.conn === conn);
-    if (id < 0 || id !== this.host || this.playing) return;
-    this.settings = {
-      minutes: clamp(msg.minutes, R.MINUTES_RANGE, this.settings.minutes),
-      slots: clamp(msg.slots, R.SLOTS_RANGE, this.settings.slots),
-    };
-    this.tell();
-  }
-
-  // ম্যাচ শেষে (বা একা খেললে) সবাইকে lobby-তে ফেরানো
-  toLobby(conn) {
-    const id = this.seats.findIndex((s) => s?.conn === conn);
-    if (id < 0 || id !== this.host) return;
-    if (this.playing && this.seats.filter(Boolean).length > 1) return;
-    clearInterval(this.timer);
-    this.match = null;
-    this.bots.clear();
-    for (const s of this.seats) if (s) s.fresh = false;
-    this.prune();
-    this.tell();
   }
 
   run() {
@@ -228,13 +182,14 @@ class Room {
   }
 }
 
-function create(size) {
+function create(size, income) {
   if (![2, 3, 4].includes(size) || rooms.size >= MAX_ROOMS) return null;
   let code;
   do {
     code = Array.from({ length: 4 }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join('');
   } while (rooms.has(code));
-  const room = new Room(code, size);
+  const ok = Number.isInteger(income) && income >= R.INCOME_MIN && income <= R.INCOME_MAX;
+  const room = new Room(code, size, ok ? income : R.MINER_INCOME);
   rooms.set(code, room);
   return room;
 }

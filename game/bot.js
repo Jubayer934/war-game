@@ -4,10 +4,9 @@ const R = require('./rules');
 const { Match } = require('./match');
 
 const EVERY = 30;          // প্রতি ৩ সেকেন্ডে সিদ্ধান্ত
-// দলের জায়গার অনুপাতে (২০ জায়গায় ৮, ১৬, ১২)
-const GUARD_FIRST = 0.4;    // আক্রমণের দল ভরার আগে দল ১-এ এতটা
-const ATTACK_FILL = 0.8;    // দল ২ আর ৩-এ অন্তত এতটা ভরলে আক্রমণ
-const MORE_MINERS_AT = 0.6; // সেনা এতটা হলে মজুর ৮ জন
+const GUARD_FIRST = 8;     // আক্রমণের দল ভরার আগে দল ১-এ এত জায়গা
+const ATTACK_SLOTS = 16;   // দল ২ আর ৩-এ অন্তত এত ভরলে আক্রমণ
+const MORE_MINERS_AT = 12; // সেনা এত জায়গা হলে মজুর ৮ জন
 
 class Bot {
   constructor(match, id) {
@@ -15,10 +14,6 @@ class Bot {
     this.id = id;
     this.bought = 0;   // কতগুলো সৈন্য কিনল (মেশানোর হিসাব)
     this.wave = null;  // চলতি আক্রমণে যাওয়া সৈন্যদের id
-  }
-
-  part(ratio) {
-    return Math.round(this.match.slots * ratio);
   }
 
   get me() {
@@ -54,10 +49,10 @@ class Bot {
 
   // কোন দলে রাখা যাবে (জায়গা না থাকলে -1)
   slotFor(size) {
-    const free = (b) => this.used(b) + size <= this.match.slots;
-    if (this.used(0) < this.part(GUARD_FIRST) && free(0)) return 0;
+    const free = (b) => this.used(b) + size <= R.BATTALION_SLOTS;
+    if (this.used(0) < GUARD_FIRST && free(0)) return 0;
     // দল ২ আর ৩: যেটায় কম আছে সেটা আগে
-    const attackers = [1, 2].filter((b) => this.used(b) < this.part(ATTACK_FILL) && free(b))
+    const attackers = [1, 2].filter((b) => this.used(b) < ATTACK_SLOTS && free(b))
       .sort((a, b) => this.used(a) - this.used(b));
     if (attackers.length) return attackers[0];
     return [0, 1, 2].find(free) ?? -1;
@@ -79,7 +74,7 @@ class Bot {
     const p = this.me;
     const slots = this.used(0) + this.used(1) + this.used(2);
     // নিয়ম ২: আগে ৬ জন মজুর, সেনা বাড়লে ৮ জন। শত্রু ঘরে এলে আগে সৈন্য
-    const want = slots >= this.part(MORE_MINERS_AT) ? R.MINER_MAX : 6;
+    const want = slots >= MORE_MINERS_AT ? R.MINER_MAX : 6;
     if (!danger && p.miners.length < want) {
       while (p.miners.length < want && this.match.buyMiner(this.id));
       if (p.miners.length < want) return; // মজুরের জন্য সোনা জমাবে
@@ -126,7 +121,7 @@ class Bot {
     }
     // আগের আক্রমণের সৈন্য ঘরে না ফেরা পর্যন্ত নতুন আক্রমণ নয়
     const returning = this.me.units.some((u) => u.b !== 0 && Match.dist(u, u.home) > 100);
-    if (!returning && this.used(1) >= this.part(ATTACK_FILL) && this.used(2) >= this.part(ATTACK_FILL)) {
+    if (!returning && this.used(1) >= ATTACK_SLOTS && this.used(2) >= ATTACK_SLOTS) {
       const target = this.pickTarget();
       if (target < 0) return;
       for (const b of [1, 2]) this.match.command(this.id, b, R.ATTACK, target);

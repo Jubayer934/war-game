@@ -18,14 +18,15 @@
     <canvas id="field"></canvas>
     <div id="menu">
       <div class="panel" id="home">
-        <h2>তোমার নাম</h2>
-        <input id="nameInput" class="field" maxlength="12" autocomplete="nickname" placeholder="নাম লেখো" aria-label="তোমার নাম">
         <h2>নতুন room</h2>
         <div id="sizes" class="row" aria-label="কতজনের খেলা">
           <button type="button" data-players="2" aria-pressed="false">২ জন</button>
           <button type="button" data-players="3" aria-pressed="false">৩ জন</button>
           <button type="button" data-players="4" aria-pressed="true">৪ জন</button>
         </div>
+        <label class="income">মজুরের আয় (প্রতি ৫ সেকেন্ডে)
+          <input id="incomeInput" type="number" min="1" max="100" step="1" value="12" inputmode="numeric">
+        </label>
         <button id="createBtn" type="button">room বানাও</button>
         <h2>বন্ধুর room-এ যোগ দাও</h2>
         <form id="joinForm" class="row">
@@ -39,16 +40,8 @@
         <h2>room code</h2>
         <p id="code"></p>
         <button id="copyBtn" type="button">link copy করো</button>
+        <p id="lobbyIncome" class="note"></p>
         <ul id="seats"></ul>
-        <label class="opt">তোমার নাম
-          <input id="lobbyName" class="field" maxlength="12" autocomplete="nickname" placeholder="নাম লেখো">
-        </label>
-        <label class="opt">ম্যাচের সময় (মিনিট)
-          <input id="minutesInput" class="field" type="number" inputmode="numeric" step="1">
-        </label>
-        <label class="opt">প্রতি দলে সৈন্যের জায়গা
-          <input id="slotsInput" class="field" type="number" inputmode="numeric" step="1">
-        </label>
         <button id="startBtn" type="button">খেলা শুরু</button>
         <p id="lobbyHint" class="note"></p>
         <button id="lobbyExit" type="button">বের হও</button>
@@ -78,7 +71,6 @@
     <span class="stat">মজুর <b id="miners">০</b></span>
     <button id="buyBtn" type="button" disabled>মজুর কেনো (১০০)</button>
     <button id="restartBtn" type="button">আবার খেলো</button>
-    <button id="lobbyBtn" type="button" hidden>সেটিং বদলাও</button>
     <button id="exitBtn" type="button">বের হও</button>
   </footer>
   <dialog id="rulesBox" aria-labelledby="rulesTitle">
@@ -94,8 +86,7 @@
         <li>শত্রুর মূর্তি ভাঙো, নিজেরটা বাঁচাও।</li>
         <li>যার মূর্তি ভাঙবে সে বাদ। তার সৈন্য আর মজুর সরে যাবে, সে শুধু দেখবে।</li>
         <li>শেষ পর্যন্ত যে টিকে থাকবে সে জয়ী।</li>
-        <li>lobby-তে host ম্যাচের সময় আর দলের জায়গা বদলাতে পারে।</li>
-        <li>ম্যাচ <span class="setMinutes">১০</span> মিনিটের। তখনও একাধিক মূর্তি দাঁড়িয়ে থাকলে ড্র।</li>
+        <li>ম্যাচ ১০ মিনিটের। তখনও একাধিক মূর্তি দাঁড়িয়ে থাকলে ড্র।</li>
       </ul>
 
       <h3>তিন হুকুম</h3>
@@ -103,13 +94,13 @@
         <li><b>আক্রমণ:</b> বেছে নেওয়া ঘাঁটিতে যায়। পথে কাছের শত্রু সৈন্য বা মজুরকে আগে মারে, কেউ না থাকলে মূর্তি।</li>
         <li><b>পাহারা:</b> নিজের মূর্তির চারপাশে লড়ে। মজুর বা পাহারার সৈন্যকে কেউ মারলে দূরে গিয়েও তাকে ধরে। গায়ের কাছে আসা শত্রুকেও মারে।</li>
         <li><b>পিছু হটা:</b> মূর্তির পেছনে ফিরে অপেক্ষা করে।</li>
-        <li>৩টা দল, প্রতিটায় <span class="setSlots">২০</span>টা জায়গা। প্রতিটাকে আলাদা হুকুম। নতুন সৈন্য মূর্তির পেছনে অপেক্ষা করে। মজুর আক্রান্ত হলে ঘরের দল নিজেই আসে। নতুন সৈন্য পাহারায় থাকে।</li>
+        <li>৩টা দল, প্রতিটায় ২০টা জায়গা। প্রতিটাকে আলাদা হুকুম। নতুন সৈন্য মূর্তির পেছনে অপেক্ষা করে। মজুর আক্রান্ত হলে ঘরের দল নিজেই আসে।</li>
       </ul>
 
       <h3>মজুর আর সোনা</h3>
       <ul>
         <li>শুরুতে ২০০ সোনা আর ২ জন মজুর।</li>
-        <li>প্রতি মজুর প্রতি ৫ সেকেন্ডে ১২ সোনা আনে।</li>
+        <li>প্রতি মজুর প্রতি ৫ সেকেন্ডে <span id="ruleIncome">১২</span> সোনা আনে (room বানানোর সময় বদলানো যায়)।</li>
         <li>নতুন মজুর ১০০ সোনা, সর্বোচ্চ ৮ জন। মজুরের life ৪০।</li>
         <li>আক্রান্ত মজুর দৌড়ে মূর্তির পেছনে যায়, সেখানে তাকে মারা যায় না। ৫ সেকেন্ড আশেপাশে শত্রু না থাকলে কাজে ফেরে।</li>
       </ul>

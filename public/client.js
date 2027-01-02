@@ -8,7 +8,6 @@ const battalionBtns = document.querySelectorAll('#battalions button');
 let battalion = 0;          // বাছাই করা দল
 const buyBtn = document.getElementById('buyBtn');
 const restartBtn = document.getElementById('restartBtn');
-const lobbyBtn = document.getElementById('lobbyBtn');
 const $ = (id) => document.getElementById(id);
 
 const TILT = 0.75;          // উপর থেকে কাত করে দেখা
@@ -50,8 +49,6 @@ const facing = new Map();   // কে কোন দিকে মুখ করে
 const DRAW_MS = 150;        // ধনুক টানা
 const FLY_MS = 250;         // তীর উড়ে যাওয়া
 const bn = (n) => n.toLocaleString('bn-BD', { useGrouping: false });
-// খেলোয়াড় নাম না দিলে রঙের নাম
-const nameOf = (i) => room?.names[i] || NAMES[i];
 
 function loadImage(src) {
   return new Promise((resolve, reject) => {
@@ -199,12 +196,12 @@ function draw() {
   ctx.fillStyle = '#fff';
   for (const b of map.bases) {
     const y = b.statue.y * TILT + 28;
-    const label = nameOf(b.id) + (b.id === ME ? ' (আপনি)' : room?.seats[b.id] === 1 ? '' : ' (bot)');
+    const label = NAMES[b.id] + (b.id === ME ? ' (আপনি)' : room?.seats[b.id] === 1 ? '' : ' (bot)');
     ctx.strokeText(label, b.statue.x, y);
     ctx.fillText(label, b.statue.x, y);
   }
   if (next && (next.w !== -1 || next.h[ME] <= 0)) { // ফলাফল
-    const text = next.w === ME ? 'আপনি জিতেছেন!' : next.w === -2 ? 'ড্র' : next.h[ME] <= 0 ? 'আপনি বাদ পড়েছেন' : nameOf(next.w) + ' জিতেছে';
+    const text = next.w === ME ? 'আপনি জিতেছেন!' : next.w === -2 ? 'ড্র' : next.h[ME] <= 0 ? 'আপনি বাদ পড়েছেন' : NAMES[next.w] + ' জিতেছে';
     ctx.font = 'bold 90px system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 12;
@@ -384,20 +381,19 @@ function showState() {
   // নতুন ম্যাচ শুধু host: খেলা শেষে, বা একা খেললে যেকোনো সময়
   const alone = !!room && room.seats.filter(Boolean).length === 1;
   restartBtn.hidden = !room || room.host !== ME || !(alone || (!!next && next.w !== -1));
-  lobbyBtn.hidden = restartBtn.hidden;
   buyBtn.disabled = !online || !next || next.g < rules.cost || count >= rules.max;
 
   const used = [0, 0, 0];
   for (const [, , type, , , b] of next?.u[ME] ?? []) used[b] += rules.units[type].size;
   for (const btn of battalionBtns) {
     const i = Number(btn.dataset.b);
-    btn.textContent = `দল ${bn(i + 1)}: ${bn(used[i])}/${bn(room?.settings.slots ?? 20)}`;
+    btn.textContent = `দল ${bn(i + 1)}: ${bn(used[i])}/${bn(rules?.slots ?? 20)}`;
   }
   const foes = [0, 1, 2, 3].filter((i) => i !== ME);
   orderBtns.forEach((btn, i) => {
     if (btn.dataset.order !== '0') return;
     btn.dataset.target = foes[i];
-    btn.querySelector('small').textContent = nameOf(foes[i]);
+    btn.querySelector('small').textContent = NAMES[foes[i]];
   });
   for (const btn of orderBtns) {
     const order = Number(btn.dataset.order);
@@ -409,7 +405,7 @@ function showState() {
   }
   for (const btn of armyBtns) {
     const u = rules?.units[btn.dataset.type];
-    btn.disabled = !online || !next || next.g < u.cost || used[battalion] + u.size > room.settings.slots;
+    btn.disabled = !online || !next || next.g < u.cost || used[battalion] + u.size > rules.slots;
   }
 }
 
@@ -443,28 +439,20 @@ function showScreen() {
 
 function showLobby() {
   $('code').textContent = room.code;
+  $('lobbyIncome').textContent = `মজুরের আয়: প্রতি ৫ সেকেন্ডে ${bn(room.income)} সোনা`;
+  $('ruleIncome').textContent = bn(room.income);
   $('seats').replaceChildren(...room.seats.map((state, i) => {
     const li = document.createElement('li');
     li.style.borderColor = COLORS[i];
-    const status = i === ME ? 'আপনি' : ['খালি (bot খেলবে)', 'যুক্ত আছে', 'offline'][state];
-    const name = room.names[i] ? ` · ${room.names[i]}` : '';
-    li.textContent = `${NAMES[i]}${name}: ${status}`;
+    li.textContent = `${NAMES[i]}: ${i === ME ? 'আপনি' : ['খালি (bot খেলবে)', 'যুক্ত আছে', 'offline'][state]}`;
     return li;
   }));
   $('startBtn').hidden = room.host !== ME;
-  // লেখার মাঝখানে server-এর বার্তা এলে ঘরের লেখা মুছবে না
-  const fill = (id, value) => { if (document.activeElement !== $(id)) $(id).value = value; };
-  fill('lobbyName', room.names[ME]);
-  for (const key of ['minutes', 'slots']) {
-    const input = $(`${key}Input`);
-    [input.min, input.max] = rules[`${key}Range`];
-    input.disabled = room.host !== ME;
-    fill(`${key}Input`, room.settings[key]);
-  }
   $('lobbyHint').textContent = room.host === ME ? 'খালি জায়গায় bot খেলবে।' : 'host শুরু করার অপেক্ষা…';
 }
 
 function reset() {
+  $('ruleIncome').textContent = bn(12);
   room = map = prev = next = null;
   ME = 0;
   coins.length = 0;
@@ -515,14 +503,6 @@ function connect() {
       ME = msg.you;
       saveSeat({ code: msg.code, token: msg.token });
       $('notice').textContent = '';
-      if (!msg.started) { // lobby-তে ফিরলে পুরনো মাঠ মুছে যায়
-        map = prev = next = null;
-        coins.length = 0;
-        statusEl.textContent = 'server যুক্ত আছে';
-      }
-      for (const [cls, key] of [['setMinutes', 'minutes'], ['setSlots', 'slots']]) {
-        for (const el of document.querySelectorAll(`.${cls}`)) el.textContent = bn(msg.settings[key]);
-      }
       showLobby();
       showScreen();
       showState();
@@ -611,36 +591,15 @@ for (const btn of sizeBtns) {
     for (const b of sizeBtns) b.setAttribute('aria-pressed', String(b === btn));
   });
 }
-// নাম browser-এ মনে রাখা হয়
-function myName() {
-  return $('nameInput').value.trim();
-}
-function keepName(name) {
-  $('nameInput').value = name;
-  try { localStorage.setItem('war-name', name); } catch { /* storage বন্ধ থাকলে মনে থাকবে না */ }
-}
-try { $('nameInput').value = localStorage.getItem('war-name') || ''; } catch { /* ঠিক আছে */ }
-$('nameInput').addEventListener('change', () => keepName(myName()));
-$('lobbyName').addEventListener('change', () => {
-  keepName($('lobbyName').value.trim());
-  send({ t: 'name', name: myName() });
+$('createBtn').addEventListener('click', () => {
+  const income = Number($('incomeInput').value);
+  if (Number.isInteger(income) && income >= 1 && income <= 100) send({ t: 'create', players, income });
+  else $('notice').textContent = 'মজুরের আয় ১ থেকে ১০০-র মধ্যে লিখুন।';
 });
-for (const key of ['minutes', 'slots']) {
-  $(`${key}Input`).addEventListener('change', (e) => {
-    const value = Math.round(Number(e.target.value));
-    e.target.blur(); // server-এর ঠিক করা সংখ্যা বসবে
-    e.target.value = room.settings[key];
-    if (value > 0) send({ t: 'settings', [key]: value });
-  });
-}
-lobbyBtn.addEventListener('click', () => {
-  if (next?.w !== -1 || confirm('চলতি খেলা বাদ দিয়ে lobby-তে যাবেন?')) send({ t: 'lobby' });
-});
-$('createBtn').addEventListener('click', () => send({ t: 'create', players, name: myName() }));
 $('joinForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const code = $('codeInput').value.trim().toUpperCase();
-  if (code.length === 4) send({ t: 'join', code, name: myName() });
+  if (code.length === 4) send({ t: 'join', code });
   else $('notice').textContent = '৪ অক্ষরের code লিখুন।';
 });
 $('resumeBtn').addEventListener('click', () => {

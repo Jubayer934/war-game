@@ -5,14 +5,12 @@ module.exports = {
   MINER_COST: 100,
   MINER_MAX: 8,
   MINER_LIFE: 40,
-  MINER_INCOME: 12,
+  MINER_INCOME: 12,    // room বানানোর সময় বদলানো যায়
+  INCOME_MIN: 1,
+  INCOME_MAX: 100,
 
   BATTALIONS: 3,
-  BATTALION_SLOTS: 20,     // শুরুর মান, host বদলাতে পারে
-  MATCH_MINUTES: 10,       // শুরুর মান, host বদলাতে পারে
-  MINUTES_RANGE: [1, 60],
-  SLOTS_RANGE: [4, 40],    // ৪-এর কমে যুদ্ধহাতি আঁটে না
-  NAME_MAX: 12,
+  BATTALION_SLOTS: 20,
   // ক্রম: সৈনিক, তীরন্দাজ, অশ্বারোহী, যুদ্ধহাতি
   UNITS: [
     { cost: 60, size: 1, life: 100, speed: 40, range: 20, hit: 10, every: 10, beats: 2 },
@@ -29,6 +27,7 @@ module.exports = {
   TOUCH: 30,           // পাহারার সৈন্য গায়ের কাছের শত্রুকে সবসময় মারে
   DANGER: 150,         // মজুরের "আশেপাশে"
   SAFE_TICKS: 50,      // ৫ সেকেন্ড
+  MATCH_TICKS: 6000,   // ১০ মিনিট
   ATTACK: 0,
   GUARD: 1,
   RETREAT: 2,
